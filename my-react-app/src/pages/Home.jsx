@@ -1,0 +1,277 @@
+import React, { useState, useEffect } from 'react';
+import { Container, Row, Col, Badge, Table, Card, Button, Spinner, Tabs, Tab } from 'react-bootstrap';
+import { getAttendance, markAttendance, applyLeave, getMyLeaves, getDashboardAlerts } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import AttendanceCard from '../components/AttendanceCard';
+import MonthlyAttendance from '../components/MonthlyAttendance';
+import LeaveModal from '../components/LeaveModal';
+import { toast } from 'react-toastify';
+import { FaBell, FaWhatsapp, FaMoneyBillWave, FaPhone } from 'react-icons/fa';
+
+const Home = () => {
+  const [attendance, setAttendance]         = useState(null);
+  const [leaves, setLeaves]                 = useState([]);
+  const [alerts, setAlerts]                 = useState(null);
+  const [loading, setLoading]               = useState(true);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const { user, isAdmin, isManager }        = useAuth();
+
+  const loadData = async () => {
+    try {
+      const promises = [getAttendance(), getMyLeaves()];
+      promises.push(getDashboardAlerts());
+
+      const results = await Promise.all(promises);
+      setAttendance(results[0].data);
+      setLeaves(results[1].data.results || results[1].data || []);
+      if (results[2]) setAlerts(results[2].data);
+    } catch (err) {
+      toast.error('Failed to load data');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { loadData(); }, []);
+
+  const handleMarkAttendance = async (action) => {
+    try {
+      await markAttendance(action);
+      toast.success(`${action} marked successfully`);
+      loadData();
+    } catch {
+      toast.error('Failed to mark attendance');
+    }
+  };
+
+  const handleApplyLeave = async (leaveData) => {
+    try {
+      await applyLeave(leaveData);
+      toast.success('Leave applied successfully');
+      setShowLeaveModal(false);
+      loadData();
+    } catch {
+      toast.error('Failed to apply leave');
+    }
+  };
+
+  // ✅ Opens WhatsApp with pre-filled professional message — no API needed
+  const handleSendWhatsApp = (type, item) => {
+    let phone = item.mobile?.replace(/\D/g, '');
+    if (phone?.length === 10) phone = '91' + phone;
+
+    let message = '';
+
+    if (type === 'followup') {
+      message =
+        `Hello ${item.name},\n\n` +
+        `This is a reminder from *Learnmore Technologies* regarding your follow-up scheduled for today.\n\n` +
+        `We would love to assist you further. Please feel free to reach out to us at your earliest convenience.\n\n` +
+        `Looking forward to connecting with you.\n\n` +
+        `Warm regards,\n` +
+        `Learnmore Technologies Team`;
+    } else if (type === 'fee_due') {
+      message =
+        `Hello ${item.name},\n\n` +
+        `This is a gentle reminder from *Learnmore Technologies* regarding your pending course fee.\n\n` +
+        `📚 Course: ${item.course}\n` +
+        `💰 Pending Amount: ₹${item.pending_fee}\n\n` +
+        `We request you to kindly clear the outstanding amount at your earliest convenience.\n\n` +
+        `If you have any queries, please do not hesitate to contact us.\n\n` +
+        `Warm regards,\n` +
+        `Learnmore Technologies Team`;
+    }
+
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+    window.open(url, '_blank');
+  };
+
+  const getStatusBadge = (status) => {
+    const map = { pending: 'warning', approved: 'success', rejected: 'danger' };
+    return <Badge bg={map[status] || 'secondary'}>{status.toUpperCase()}</Badge>;
+  };
+
+  if (loading) return <div className="text-center mt-5"><Spinner animation="border" /></div>;
+
+  return (
+    <Container className="mt-4">
+
+      {/* ======= Attendance + Monthly ======= */}
+      <Row className="mb-4">
+        <Col md={4}>
+          <AttendanceCard
+            onMarkIn={() => handleMarkAttendance('IN')}
+            onMarkOut={() => handleMarkAttendance('OUT')}
+            onApplyLeave={() => setShowLeaveModal(true)}
+            message={attendance?.today?.[0]?.action ? `Last action: ${attendance.today[0].action}` : null}
+            workingDuration={attendance?.today_working_hours}
+          />
+        </Col>
+        <Col md={8}>
+          <MonthlyAttendance
+            monthlyData={attendance?.monthly_summary || []}
+            totalHours={attendance?.total_month_hours || '0h 00m'}
+          />
+        </Col>
+      </Row>
+
+      {/* ======= ALERTS — Follow-ups + Fee Due ======= */}
+      {alerts && (
+        <Row className="mb-4">
+
+          {/* Follow-up Reminders */}
+          <Col md={6} className="mb-3">
+            <Card className="border-0 shadow-sm h-100">
+              <Card.Header
+                className="d-flex justify-content-between align-items-center"
+                style={{ background: '#fff3cd' }}
+              >
+                <span style={{ fontWeight: 600, color: '#856404' }}>
+                  <FaBell className="me-2" />
+                  Today's Follow-ups
+                </span>
+                <Badge bg="warning" text="dark">{alerts.followup_count}</Badge>
+              </Card.Header>
+              <Card.Body className="p-0">
+                {alerts.followups.length === 0 ? (
+                  <p className="text-muted text-center py-3 mb-0">No follow-ups scheduled for today</p>
+                ) : (
+                  <Table hover size="sm" className="mb-0">
+                    <thead className="table-light">
+                      <tr>
+                        <th>Name</th>
+                        <th>Mobile</th>
+                        <th>Course</th>
+                        <th>WhatsApp</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {alerts.followups.map((enq) => (
+                        <tr key={enq.id}>
+                          <td>{enq.name}</td>
+                          <td>
+                            <a href={`tel:${enq.mobile}`} className="text-decoration-none">
+                              <FaPhone className="me-1" style={{ fontSize: 11 }} />
+                              {enq.mobile}
+                            </a>
+                          </td>
+                          <td>{enq.course || '-'}</td>
+                          <td>
+                            <Button
+                              size="sm"
+                              variant="success"
+                              style={{ fontSize: 11, padding: '2px 8px' }}
+                              onClick={() => handleSendWhatsApp('followup', enq)}
+                            >
+                              <FaWhatsapp className="me-1" />Send
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                )}
+              </Card.Body>
+            </Card>
+          </Col>
+
+          {/* Fee Due Students */}
+          <Col md={6} className="mb-3">
+            <Card className="border-0 shadow-sm h-100">
+              <Card.Header
+                className="d-flex justify-content-between align-items-center"
+                style={{ background: '#f8d7da' }}
+              >
+                <span style={{ fontWeight: 600, color: '#842029' }}>
+                  <FaMoneyBillWave className="me-2" />
+                  Pending Fee Students
+                </span>
+                <Badge bg="danger">{alerts.fee_due_count}</Badge>
+              </Card.Header>
+              <Card.Body className="p-0">
+                {alerts.fee_due_students.length === 0 ? (
+                  <p className="text-muted text-center py-3 mb-0">No pending fees</p>
+                ) : (
+                  <Table hover size="sm" className="mb-0">
+                    <thead className="table-light">
+                      <tr>
+                        <th>Name</th>
+                        <th>Course</th>
+                        <th>Pending</th>
+                        <th>WhatsApp</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {alerts.fee_due_students.map((std) => (
+                        <tr key={std.id}>
+                          <td>{std.name}</td>
+                          <td style={{ fontSize: 11 }}>{std.course}</td>
+                          <td>
+                            <Badge bg="danger">₹{std.pending_fee}</Badge>
+                          </td>
+                          <td>
+                            <Button
+                              size="sm"
+                              variant="success"
+                              style={{ fontSize: 11, padding: '2px 8px' }}
+                              onClick={() => handleSendWhatsApp('fee_due', std)}
+                            >
+                              <FaWhatsapp className="me-1" />Send
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                )}
+              </Card.Body>
+            </Card>
+          </Col>
+
+        </Row>
+      )}
+
+      {/* ======= My Leave Requests ======= */}
+      <h5 className="mb-3">My Leave Requests</h5>
+      {leaves.length === 0 ? (
+        <p className="text-muted">No leave requests yet.</p>
+      ) : (
+        <Table bordered hover responsive size="sm">
+          <thead className="table-light">
+            <tr>
+              <th>Type</th>
+              <th>From</th>
+              <th>To</th>
+              <th>Duration</th>
+              <th>Reason</th>
+              <th>Status</th>
+              <th>Remark</th>
+            </tr>
+          </thead>
+          <tbody>
+            {leaves.map((leave) => (
+              <tr key={leave.id}>
+                <td>{leave.leave_type}</td>
+                <td>{leave.from_date}</td>
+                <td>{leave.to_date}</td>
+                <td>{leave.duration}</td>
+                <td>{leave.reason}</td>
+                <td>{getStatusBadge(leave.status)}</td>
+                <td>{leave.admin_remark || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+
+      <LeaveModal
+        show={showLeaveModal}
+        onHide={() => setShowLeaveModal(false)}
+        onSubmit={handleApplyLeave}
+      />
+
+    </Container>
+  );
+};
+
+export default Home;
