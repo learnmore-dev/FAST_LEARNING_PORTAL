@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual env
+venv/
+env/
+
+# Django
+staticfiles/
+
+# Environment variables
+.env
+
+# Temporary / backup files
+*.save
+*.pyy

@@ -30,7 +30,7 @@ import TrainerDetail from './pages/TrainerDetail';
 function App() {
   return (
     <AuthProvider>
-      <Router>
+      <Router basename="/">
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route

@@ -781,19 +781,42 @@ class WhatsAppSendView(APIView):
 # ============================================================
 # ✅ MYOPERATOR WEBHOOK — for receiving call logs automatically
 # ============================================================
+# Server pe SSH karein
 class MyOperatorWebhookView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        data = request.data
+        import json
 
-        caller_number   = data.get("caller_number", "")
-        receiver_number = data.get("receiver_number", "")
-        call_type       = data.get("call_type", "unknown").lower()
-        start_time_str  = data.get("start_time", "")
-        end_time_str    = data.get("end_time", "")
-        duration        = int(data.get("duration", 0) or 0)
+        # ✅ MyOperator POST body mein 'myoperator' key ke andar data bhejta hai
+        raw = request.data.get("myoperator") or request.POST.get("myoperator")
+        
+        if raw:
+            try:
+                data = json.loads(raw) if isinstance(raw, str) else raw
+            except Exception:
+                data = request.data
+        else:
+            data = request.data  # fallback — direct JSON
+
+        # ✅ MyOperator fields map karo
+        caller_number   = data.get("clid_raw") or data.get("clid") or data.get("caller_number", "")
+        receiver_number = data.get("rdnis") or data.get("receiver_number", "")
+        
+        # event: 1=incoming, 2=outgoing
+        event = data.get("event")
+        if str(event) == "1":
+            call_type = "incoming"
+        elif str(event) == "2":
+            call_type = "outgoing"
+        else:
+            call_type = data.get("call_type", "unknown")
+
+        # call_state: 2=call finished
+        call_state      = data.get("call_state")
+        start_time_str  = data.get("created") or data.get("start_time", "")
         recording_url   = data.get("recording_url", "")
+        duration        = int(data.get("duration", 0) or 0)
 
         if not caller_number:
             return Response({"error": "caller_number required"}, status=status.HTTP_400_BAD_REQUEST)
@@ -812,31 +835,18 @@ class MyOperatorWebhookView(APIView):
             except Exception:
                 pass
 
-        end_time_obj = None
-        if end_time_str:
-            try:
-                et = parse_datetime(end_time_str)
-                if et is None:
-                    et = datetime.datetime.strptime(end_time_str, "%Y-%m-%d %H:%M:%S")
-                    et = make_aware(et)
-                end_time_obj = et
-            except Exception:
-                pass
-
         call_log = CallLog.objects.create(
-            phone_id        = data.get("phone_id", receiver_number or ""),
+            phone_id        = data.get("company_id", receiver_number or ""),
             caller_number   = caller_number,
             call_date       = call_date,
             call_time       = call_time,
             receiver_number = receiver_number,
-            call_type       = call_type if call_type in ["incoming", "outgoing", "missed"] else "unknown",
+            call_type       = call_type,
             duration        = duration,
             recording_url   = recording_url or None,
-            end_time        = end_time_obj,
         )
 
         return Response({"message": "Call log saved", "id": call_log.id}, status=status.HTTP_201_CREATED)
-
 
         # ============================================================
 # ✅ FEE RECEIPT PDF

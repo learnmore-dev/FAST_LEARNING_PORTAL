@@ -3,7 +3,7 @@ import axios from "axios";
 
 
 const API = axios.create({
-  baseURL: "http://127.0.0.1:8000/api",
+  baseURL: "/api",
 });
 
 // 🔥 GET enquiry
@@ -29,7 +29,7 @@ export default function EnquiryDetails() {
 
   const fetchData = async () => {
     try {
-      const res = await axios.get(`http://127.0.0.1:8000/api/enquiry/${enquiryId}/`);
+      const res = await axios.get(`/api/enquiry/${enquiryId}/`);
       setEnquiry(res.data);
       setComments(res.data.comments);
       setCounsellors(res.data.counsellors);
@@ -46,10 +46,10 @@ export default function EnquiryDetails() {
     e.preventDefault();
 
     try {
-      await axios.put(`http://127.0.0.1:8000/api/enquiry/${enquiryId}/`, enquiry);
+      await axios.put(`/api/enquiry/${enquiryId}/`, enquiry);
 
       if (newComment) {
-        await axios.post(`http://127.0.0.1:8000/api/comment/`, {
+        await axios.post(`/api/comment/`, {
           enquiry: enquiryId,
           comment: newComment,
         });

@@ -33,7 +33,8 @@ urlpatterns = [
     path("call-logs/", views.CallLogListCreateView.as_view(), name="call_logs"),
 
     # MyOperator Webhook
-    path('api/webhook/myoperator/', MyOperatorWebhookView.as_view(), name='myoperator-webhook'),
+    path('webhook/myoperator/', MyOperatorWebhookView.as_view(), name='myoperator-webhook'),
+
 
     # Students
     path("students/", views.StudentListCreateView.as_view(), name="student_list_create"),

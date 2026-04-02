@@ -25,8 +25,14 @@ SECRET_KEY = 'django-insecure-gxv+$)j!7x52msj^%ynjd9iulusocv^u75xe55m_%o#2rz81pv
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
-
+# ========== ALLOWED HOSTS ==========
+ALLOWED_HOSTS = [
+    '13.233.177.5',
+    'localhost',
+    '127.0.0.1',
+    '*',
+    'enquiry.edulearnntech.in',          # added for domain
+]
 
 # Application definition
 
@@ -37,7 +43,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-     "rest_framework",
+    "rest_framework",
     "rest_framework_simplejwt",
     "corsheaders",          # pip install django-cors-headers
     "enquiries",
@@ -70,15 +76,23 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
 }
  
-# Allow React dev server to call Django
+# ========== CORS ==========
+# Old CORS setting (kept as comment)
+# CORS_ALLOWED_ORIGINS = [
+#     "http://3.110.237.56:3001",
+# ]
+# New CORS settings for the domain
 CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",   # Vite default port
-    "http://127.0.0.1:5173",
+    "http://enquiry.edulearnntech.in",
+    "https://enquiry.edulearnntech.in",
 ]
- 
 CORS_ALLOW_CREDENTIALS = True
- 
 
+# ========== CSRF TRUSTED ORIGINS (for POST requests) ==========
+CSRF_TRUSTED_ORIGINS = [
+    "http://enquiry.edulearnntech.in",
+    "https://enquiry.edulearnntech.in",
+]
 
 ROOT_URLCONF = 'learnmore.urls'
 
@@ -103,10 +117,20 @@ WSGI_APPLICATION = 'learnmore.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.sqlite3',
+#         'NAME': BASE_DIR / 'db.sqlite3',
+#     }
+# }
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'postgres',
+        'USER': 'postgres',
+        'PASSWORD': 'NammaDB2026#',
+        'HOST': 'database-1.c7422e8i09vb.ap-south-1.rds.amazonaws.com',
+        'PORT': '5432',
     }
 }
 
@@ -139,14 +163,13 @@ TIME_ZONE = 'Asia/Kolkata'
 USE_TZ = True
 
 
-
-
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
-
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATIC_URL = 'static/'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
