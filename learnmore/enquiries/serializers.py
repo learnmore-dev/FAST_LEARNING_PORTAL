@@ -103,18 +103,18 @@ class AttendanceSerializer(serializers.ModelSerializer):
 
 # ================= CALL LOG =================
 class CallLogSerializer(serializers.ModelSerializer):
-    # ✅ Fixed: removed redundant source
+    # ✅ Duration formatted as "Xm Ys"
     duration_formatted = serializers.CharField(read_only=True)
 
     class Meta:
         model = CallLog
         fields = [
-            "id", "phone_id", "caller_number", "call_date", "call_time",
-            "receiver_number", "call_type", "duration", "recording_url",
+            "id", "phone_id", "caller_number", "caller_name",   # <-- added caller_name
+            "call_date", "call_time", "receiver_number",
+            "call_type", "duration", "recording_url",
             "start_time", "end_time", "created_at", "duration_formatted"
         ]
         read_only_fields = ["id", "created_at"]
-
 
 # ================= STUDENT PAYMENT =================
 class StudentPaymentSerializer(serializers.ModelSerializer):

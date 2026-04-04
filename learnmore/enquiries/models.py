@@ -75,6 +75,8 @@ class CallLog(models.Model):
     # Old fields
     phone_id      = models.CharField(max_length=255)
     caller_number = models.CharField(max_length=20)
+    caller_name   = models.CharField(max_length=255, blank=True, null=True)   # ✅ ADD THIS LINE
+
     call_date     = models.DateField()
     call_time     = models.TimeField()
 
