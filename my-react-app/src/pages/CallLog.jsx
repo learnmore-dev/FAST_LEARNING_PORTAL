@@ -161,7 +161,6 @@ const CallLog = () => {
     });
   };
 
-  // ✅ Hot/Warm/Cold/Cool — call_date ke hisab se
   const getCallStatus = (callDate) => {
     const today       = new Date();
     const callDateObj = new Date(callDate);
@@ -173,7 +172,6 @@ const CallLog = () => {
     return               { type: 'cold', label: 'Cold', color: '#6c757d', bg: '#f8f9fa', icon: <FaSnowflake />,  desc: `${diffDays} din pehle` };
   };
 
-  // ✅ Call type badge
   const getCallTypeBadge = (callType) => {
     const map = {
       incoming: { color: 'success', icon: <FaArrowDown style={{ fontSize: 10 }} />, label: 'Incoming' },
@@ -185,7 +183,6 @@ const CallLog = () => {
     return <Badge bg={info.color} style={{ fontSize: 10 }}>{info.icon} {info.label}</Badge>;
   };
 
-  // Duration format
   const formatDuration = (seconds) => {
     if (!seconds || seconds === 0) return '-';
     const m = Math.floor(seconds / 60);
@@ -220,6 +217,7 @@ const CallLog = () => {
     if (searchTerm)
       filtered = filtered.filter(l =>
         l.caller_number.includes(searchTerm) ||
+        (l.caller_name && l.caller_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (l.phone_id || '').toLowerCase().includes(searchTerm.toLowerCase())
       );
     if (dateFilter)
@@ -237,10 +235,11 @@ const CallLog = () => {
   };
 
   const exportToCSV = () => {
-    const headers = ['Status', 'Call Type', 'Caller Number', 'Receiver', 'Date', 'Time', 'Duration', 'Recording'];
+    const headers = ['Status', 'Call Type', 'Caller Name', 'Caller Number', 'Receiver', 'Date', 'Time', 'Duration', 'Recording'];
     const rows = filteredLogs.map(l => [
       getCallStatus(l.call_date).label,
       l.call_type || 'unknown',
+      l.caller_name || '',
       l.caller_number,
       l.receiver_number || '-',
       l.call_date,
@@ -301,7 +300,7 @@ const CallLog = () => {
               <InputGroup>
                 <InputGroup.Text><FaSearch /></InputGroup.Text>
                 <Form.Control
-                  placeholder="Search phone number..."
+                  placeholder="Search by name or number..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
@@ -360,7 +359,7 @@ const CallLog = () => {
                 <tr>
                   <th>🌡️ Status</th>
                   <th>📞 Type</th>
-                  <th>Caller Number</th>
+                  <th>Caller</th>
                   <th>Receiver</th>
                   <th>📅 Date</th>
                   <th>⏰ Time</th>
@@ -383,7 +382,7 @@ const CallLog = () => {
                     return (
                       <tr key={idx} style={{ backgroundColor: s.bg }}>
 
-                        {/* ✅ Status — Hot/Warm/Cool/Cold */}
+                        {/* Status */}
                         <td>
                           <span style={{
                             display: 'inline-flex', alignItems: 'center', gap: 5,
@@ -395,15 +394,26 @@ const CallLog = () => {
                           <div style={{ fontSize: 10, color: '#888', marginTop: 3 }}>{s.desc}</div>
                         </td>
 
-                        {/* ✅ Call Type — Incoming/Outgoing/Missed */}
+                        {/* Call Type */}
                         <td>{getCallTypeBadge(log.call_type)}</td>
 
-                        {/* Caller Number */}
+                        {/* Caller - Show saved name if available */}
                         <td>
-                          <strong>{formatPhoneNumber(log.caller_number)}</strong>
-                          <div style={{ fontSize: 10, color: '#888' }}>
-                            <FaMobile style={{ fontSize: 9 }} /> Caller
-                          </div>
+                          {log.caller_name ? (
+                            <>
+                              <strong>{log.caller_name}</strong>
+                              <div style={{ fontSize: 10, color: '#6c757d' }}>
+                                {formatPhoneNumber(log.caller_number)}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <strong>{formatPhoneNumber(log.caller_number)}</strong>
+                              <div style={{ fontSize: 10, color: '#888' }}>
+                                <FaMobile style={{ fontSize: 9 }} /> Caller
+                              </div>
+                            </>
+                          )}
                         </td>
 
                         {/* Receiver */}
@@ -411,7 +421,7 @@ const CallLog = () => {
                           {log.receiver_number ? formatPhoneNumber(log.receiver_number) : '-'}
                         </td>
 
-                        {/* ✅ Date */}
+                        {/* Date */}
                         <td>
                           <div style={{ fontWeight: 500 }}>
                             {new Date(log.call_date).toLocaleDateString('en-IN', {
@@ -429,7 +439,7 @@ const CallLog = () => {
                           {log.call_time}
                         </td>
 
-                        {/* ✅ Duration */}
+                        {/* Duration */}
                         <td>
                           <span style={{
                             background: log.duration > 0 ? '#d4edda' : '#f8f9fa',
@@ -440,7 +450,7 @@ const CallLog = () => {
                           </span>
                         </td>
 
-                        {/* ✅ Recording */}
+                        {/* Recording */}
                         <td>
                           {log.recording_url ? (
                             <a
@@ -477,7 +487,6 @@ const CallLog = () => {
                             </Button>
                           </div>
                         </td>
-
                       </tr>
                     );
                   })
