@@ -2,7 +2,7 @@ from decimal import Decimal
 from rest_framework import generics
 from django.contrib.auth.models import User, Group
 from django.db.models import Q
-from django.utils.timezone import now, localtime, localdate
+from django.utils.timezone import now, localtime, localdate, make_aware, is_naive
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -17,9 +17,9 @@ from reportlab.platypus import Table, TableStyle
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 import io
-import datetime  # ✅ added
-from django.utils.dateparse import parse_datetime  # ✅ added
-from django.utils.timezone import make_aware  # ✅ added
+import datetime
+from django.utils.dateparse import parse_datetime
+import pytz
 
 from .models import (
     Enquiry, EnquiryComment, CallLog, Attendance,
@@ -133,116 +133,82 @@ class GroupDetailView(generics.RetrieveUpdateDestroyAPIView):
 # ============================================================
 # ATTENDANCE
 # ============================================================
-from rest_framework.views import APIView
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
-from rest_framework import status
-from django.contrib.auth.models import User
-
-from .models import Enquiry, Attendance
-from .serializers import EnquirySerializer, AttendanceSerializer
-
-
 class AttendanceView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        # ✅ Sirf superuser = admin, baaki sab apna hi data dekhenge
-        is_admin = request.user.is_superuser
+        is_admin = request.user.is_superuser or request.user.is_staff
+        today = localdate()
+        current_local_time = localtime()
 
-        if is_admin:
-            qs = Enquiry.objects.all().order_by("-created_at")
-        else:
-            qs = Enquiry.objects.filter(counsellor=request.user).order_by("-created_at")
+        today_qs = Attendance.objects.filter(created_at__date=today)
+        monthly_qs = Attendance.objects.filter(
+            created_at__month=current_local_time.month,
+            created_at__year=current_local_time.year,
+        )
+        if not is_admin:
+            today_qs = today_qs.filter(user=request.user)
+            monthly_qs = monthly_qs.filter(user=request.user)
 
-        counselor = request.GET.get("counselor")
-        course = request.GET.get("course")
-        status_filter = request.GET.get("status")
-        source = request.GET.get("source")
-        training_mode = request.GET.get("training_mode")
-        branch = request.GET.get("branch")
-        city = request.GET.get("city")
-        mobile = request.GET.get("mobile")
-        created_start = request.GET.get("created_start")
-        created_end = request.GET.get("created_end")
-        followup_start = request.GET.get("followup_start")
-        followup_end = request.GET.get("followup_end")
+        today_qs = today_qs.order_by("created_at")
+        monthly_qs = monthly_qs.order_by("created_at")
 
-        if counselor:
-            qs = qs.filter(counsellor__username=counselor)
+        daily_data = {}
+        total_month_seconds = 0
+        last_in_time = None
 
-        if course:
-            qs = qs.filter(course__icontains=course)
+        for log in monthly_qs:
+            local_created = localtime(log.created_at)
+            date_key = str(local_created.date())
+            if date_key not in daily_data:
+                daily_data[date_key] = {"date": date_key, "start": None, "end": None, "hours_seconds": 0}
+            if log.action == "IN":
+                last_in_time = local_created
+                if not daily_data[date_key]["start"]:
+                    daily_data[date_key]["start"] = local_created.strftime("%I:%M %p")
+            elif log.action == "OUT" and last_in_time:
+                daily_data[date_key]["end"] = local_created.strftime("%I:%M %p")
+                worked = (local_created - last_in_time).total_seconds()
+                daily_data[date_key]["hours_seconds"] += worked
+                total_month_seconds += worked
+                last_in_time = None
 
-        if status_filter:
-            qs = qs.filter(status=status_filter)
+        def fmt(seconds):
+            h = int(seconds // 3600)
+            m = int((seconds % 3600) // 60)
+            return f"{h}h {m:02d}m"
 
-        if source:
-            qs = qs.filter(source=source)
+        monthly_summary = []
+        for d in daily_data.values():
+            d["hours"] = fmt(d["hours_seconds"])
+            monthly_summary.append(d)
 
-        if training_mode:
-            qs = qs.filter(training_mode=training_mode)
-
-        if branch:
-            qs = qs.filter(branch=branch)
-
-        if city:
-            qs = qs.filter(city__icontains=city)
-
-        if mobile:
-            qs = qs.filter(mobile__icontains=mobile)
-
-        if created_start and created_end:
-            qs = qs.filter(created_at__date__range=[created_start, created_end])
-
-        if followup_start and followup_end:
-            qs = qs.filter(next_followup__range=[followup_start, followup_end])
-
-        page = int(request.GET.get("page", 1))
-        page_size = int(request.GET.get("page_size", 10))
-        total = qs.count()
-        start = (page - 1) * page_size
-        end = start + page_size
-
-        # ✅ Admin = sabke counselors, baaki = sirf apna naam
-        if is_admin:
-            counselors = list(User.objects.all().values_list("username", flat=True))
-        else:
-            counselors = [request.user.username]
+        # Today's working hours
+        today_working_seconds = 0
+        last_in_today = None
+        for log in today_qs:
+            local_created = localtime(log.created_at)
+            if log.action == "IN":
+                last_in_today = local_created
+            elif log.action == "OUT" and last_in_today:
+                today_working_seconds += (local_created - last_in_today).total_seconds()
+                last_in_today = None
+        today_working_hours = fmt(today_working_seconds) if today_working_seconds else None
 
         return Response({
-            "results": EnquirySerializer(qs[start:end], many=True).data,
-            "total": total,
-            "page": page,
-            "page_size": page_size,
-            "total_pages": (total + page_size - 1) // page_size,
-            "counselors": counselors,
-            "courses": list(
-                Enquiry.objects.exclude(course="").values_list("course", flat=True).distinct()
-            ),
-            "cities": list(
-                Enquiry.objects.exclude(city="").values_list("city", flat=True).distinct()
-            ),
+            "today": AttendanceSerializer(today_qs, many=True).data,
+            "monthly_summary": monthly_summary,
+            "today_working_hours": today_working_hours,
+            "total_month_hours": fmt(total_month_seconds),
         })
 
     def post(self, request):
         action = request.data.get("action")
-
         if action not in ["IN", "OUT"]:
-            return Response(
-                {"error": "action must be IN or OUT"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            return Response({"error": "action must be IN or OUT"}, status=status.HTTP_400_BAD_REQUEST)
+        attendance = Attendance.objects.create(user=request.user, action=action)
+        return Response(AttendanceSerializer(attendance).data, status=status.HTTP_201_CREATED)
 
-        attendance = Attendance.objects.create(
-            user=request.user,
-            action=action
-        )
-
-        return Response(
-            AttendanceSerializer(attendance).data,
-            status=status.HTTP_201_CREATED
-        )
 
 class AdminAttendanceView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
@@ -251,7 +217,8 @@ class AdminAttendanceView(APIView):
         user_id = request.query_params.get('user_id')
         month = request.query_params.get('month')
         qs = Attendance.objects.all().order_by('created_at')
-        if user_id: qs = qs.filter(user_id=user_id)
+        if user_id:
+            qs = qs.filter(user_id=user_id)
         if month:
             year, m = month.split('-')
             qs = qs.filter(created_at__year=year, created_at__month=m)
@@ -382,7 +349,7 @@ class PublicEnquiryCreateView(APIView):
 
 
 # ============================================================
-# CALL LOG — updated version
+# CALL LOG — updated with fixes
 # ============================================================
 class CallLogListCreateView(APIView):
     permission_classes = [IsAuthenticated]
@@ -678,7 +645,7 @@ class AssignTrainerView(APIView):
 
 
 # ============================================================
-# ✅ DASHBOARD ALERTS — Followups + Fee Due
+# DASHBOARD ALERTS
 # ============================================================
 class DashboardAlertsView(APIView):
     permission_classes = [IsAuthenticated]
@@ -711,7 +678,7 @@ class DashboardAlertsView(APIView):
 
 
 # ============================================================
-# ✅ WHATSAPP SEND — Meta WhatsApp Business API
+# WHATSAPP SEND
 # ============================================================
 class WhatsAppSendView(APIView):
     permission_classes = [IsAuthenticated]
@@ -779,65 +746,89 @@ class WhatsAppSendView(APIView):
 
 
 # ============================================================
-# ✅ MYOPERATOR WEBHOOK — for receiving call logs automatically
+# MYOPERATOR WEBHOOK — FIXED: missed call detection, caller_name capture, timezone
 # ============================================================
-# Server pe SSH karein
 class MyOperatorWebhookView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
         import json
+        import logging
+        logger = logging.getLogger(__name__)
 
-        # ✅ MyOperator POST body mein 'myoperator' key ke andar data bhejta hai
         raw = request.data.get("myoperator") or request.POST.get("myoperator")
-        
         if raw:
             try:
                 data = json.loads(raw) if isinstance(raw, str) else raw
             except Exception:
                 data = request.data
         else:
-            data = request.data  # fallback — direct JSON
+            data = request.data
 
-        # ✅ MyOperator fields map karo
+        logger.info(f"MyOperator webhook received: {data}")
+
         caller_number   = data.get("clid_raw") or data.get("clid") or data.get("caller_number", "")
         receiver_number = data.get("rdnis") or data.get("receiver_number", "")
-        
-        # event: 1=incoming, 2=outgoing
+        caller_name     = data.get("clid_name") or data.get("caller_name") or ""
+
+        # ---- Lookup from Enquiry/Student if name missing ----
+        if not caller_name and caller_number:
+            clean_number = ''.join(filter(str.isdigit, caller_number))[-10:]
+            enquiry = Enquiry.objects.filter(mobile__icontains=clean_number).first()
+            if enquiry and enquiry.name:
+                caller_name = enquiry.name
+            else:
+                student = Student.objects.filter(mobile__icontains=clean_number).first()
+                if student and student.name:
+                    caller_name = student.name
+
+        # Call type detection (missed fix)
         event = data.get("event")
+        duration = int(data.get("duration", 0) or 0)
         if str(event) == "1":
-            call_type = "incoming"
+            call_type = "missed" if duration == 0 else "incoming"
         elif str(event) == "2":
             call_type = "outgoing"
+        elif str(event) == "3":
+            call_type = "missed"
         else:
             call_type = data.get("call_type", "unknown")
 
-        # call_state: 2=call finished
-        call_state      = data.get("call_state")
-        start_time_str  = data.get("created") or data.get("start_time", "")
-        recording_url   = data.get("recording_url", "")
-        duration        = int(data.get("duration", 0) or 0)
+        start_time_str = data.get("created") or data.get("start_time", "")
+        recording_url  = data.get("recording_url", "")
 
         if not caller_number:
             return Response({"error": "caller_number required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        call_date = localdate()
-        call_time = localtime().time()
-
+        # Timezone conversion (UTC to IST)
+        from django.utils.timezone import is_naive, make_aware
+        import pytz
         if start_time_str:
             try:
+                from django.utils.dateparse import parse_datetime
                 dt = parse_datetime(start_time_str)
                 if dt is None:
                     dt = datetime.datetime.strptime(start_time_str, "%Y-%m-%d %H:%M:%S")
-                    dt = make_aware(dt)
-                call_date = dt.date()
-                call_time = dt.time()
-            except Exception:
-                pass
+                if is_naive(dt):
+                    dt = pytz.UTC.localize(dt)
+                else:
+                    dt = dt.astimezone(pytz.UTC)
+                ist = pytz.timezone('Asia/Kolkata')
+                dt_ist = dt.astimezone(ist)
+                call_date = dt_ist.date()
+                call_time = dt_ist.time()
+            except Exception as e:
+                logger.error(f"Time parse error: {e}")
+                call_date = localdate()
+                call_time = localtime().time()
+        else:
+            call_date = localdate()
+            call_time = localtime().time()
 
         call_log = CallLog.objects.create(
             phone_id        = data.get("company_id", receiver_number or ""),
             caller_number   = caller_number,
+            caller_name     = caller_name,
             call_date       = call_date,
             call_time       = call_time,
             receiver_number = receiver_number,
@@ -848,14 +839,8 @@ class MyOperatorWebhookView(APIView):
 
         return Response({"message": "Call log saved", "id": call_log.id}, status=status.HTTP_201_CREATED)
 
-        # ============================================================
-# ✅ FEE RECEIPT PDF
 # ============================================================
-# ============================================================
-# ✅ FEE RECEIPT PDF — Duplicate Copy Style
-# ============================================================
-# ============================================================
-# ✅ FEE RECEIPT PDF
+# FEE RECEIPT PDF
 # ============================================================
 class FeeReceiptPDFView(APIView):
     permission_classes = [IsAuthenticated]
@@ -870,7 +855,7 @@ class FeeReceiptPDFView(APIView):
         p = canvas.Canvas(buffer, pagesize=A4)
         width, height = A4
 
-        # ── Amount in Words ──────────────────────────────────
+        # Amount in Words
         def amount_words(n):
             ones = ["","One","Two","Three","Four","Five","Six","Seven",
                     "Eight","Nine","Ten","Eleven","Twelve","Thirteen",
@@ -888,7 +873,7 @@ class FeeReceiptPDFView(APIView):
         last_payment = student.payments.order_by("-created_at").first()
         last_paid    = float(last_payment.amount) if last_payment else 0
 
-        # ── Header ──────────────────────────────────────────
+        # Header
         p.setFillColor(colors.HexColor("#4f5d75"))
         p.rect(0, height - 80, width, 80, fill=1, stroke=0)
 
@@ -900,14 +885,14 @@ class FeeReceiptPDFView(APIView):
             "No. 5/3, 3rd Floor, Kundalahalli Gate, Varthur Rd, Bengaluru - 560066")
         p.drawCentredString(width / 2, height - 64, "Mob: 90365 24555  |  www.learnmoretechnologies.in")
 
-        # ── Fee Receipt Title ────────────────────────────────
+        # Fee Receipt Title
         p.setFillColor(colors.HexColor("#4f5d75"))
         p.roundRect(width/2 - 55, height - 100, 110, 22, 4, fill=1, stroke=0)
         p.setFillColor(colors.white)
         p.setFont("Helvetica-Bold", 11)
         p.drawCentredString(width / 2, height - 93, "FEE RECEIPT")
 
-        # ── Receipt Meta ─────────────────────────────────────
+        # Receipt Meta
         receipt_no = f"LMT-{student.student_id}-{localdate().strftime('%Y%m%d')}"
         pay_date   = (localtime(last_payment.created_at).strftime("%d %b %Y")
                       if last_payment else localdate().strftime("%d %b %Y"))
@@ -918,12 +903,12 @@ class FeeReceiptPDFView(APIView):
         p.drawString(50, height - 120, f"Receipt No : {receipt_no}")
         p.drawRightString(width - 50, height - 120, f"Date : {pay_date}")
 
-        # ── Divider ──────────────────────────────────────────
+        # Divider
         p.setStrokeColor(colors.HexColor("#4f5d75"))
         p.setLineWidth(1.5)
         p.line(50, height - 128, width - 50, height - 128)
 
-        # ── Student Information ───────────────────────────────
+        # Student Information
         p.setFont("Helvetica-Bold", 11)
         p.setFillColor(colors.HexColor("#4f5d75"))
         p.drawString(50, height - 148, "Student Information")
@@ -946,7 +931,7 @@ class FeeReceiptPDFView(APIView):
             p.drawString(200, y, str(value))
             y -= 20
 
-        # ── Fee Summary Table ─────────────────────────────────
+        # Fee Summary Table
         y -= 10
         p.setFont("Helvetica-Bold", 11)
         p.setFillColor(colors.HexColor("#4f5d75"))
@@ -981,13 +966,13 @@ class FeeReceiptPDFView(APIView):
         t.drawOn(p, 50, y - table_h)
         y -= table_h + 15
 
-        # ── Amount in Words ───────────────────────────────────
+        # Amount in Words
         p.setFont("Helvetica-Bold", 9)
         p.setFillColor(colors.HexColor("#333333"))
         p.drawString(50, y, f"Amount Paid in Words:  {amount_words(last_paid)} Rupees Only")
         y -= 25
 
-        # ── Payment History ───────────────────────────────────
+        # Payment History
         payments = student.payments.all().order_by("created_at")
         if payments.exists():
             p.setFont("Helvetica-Bold", 11)
@@ -1021,7 +1006,7 @@ class FeeReceiptPDFView(APIView):
             pt.drawOn(p, 50, y - pay_h)
             y -= pay_h + 20
 
-        # ── Terms & Conditions ────────────────────────────────
+        # Terms & Conditions
         p.setFont("Helvetica-Bold", 9)
         p.setFillColor(colors.HexColor("#333333"))
         p.drawString(50, y, "Terms & Conditions:")
@@ -1038,7 +1023,7 @@ class FeeReceiptPDFView(APIView):
             p.drawString(55, y, line)
             y -= 13
 
-        # ── Signature Block ───────────────────────────────────
+        # Signature Block
         y -= 15
         p.setStrokeColor(colors.HexColor("#999999"))
         p.setLineWidth(0.8)
@@ -1050,7 +1035,7 @@ class FeeReceiptPDFView(APIView):
         p.setFillColor(colors.HexColor("#777777"))
         p.drawCentredString(width - 135, y - 24, "Learnmore Technologies Pvt. Ltd.")
 
-        # ── Footer ────────────────────────────────────────────
+        # Footer
         p.setFillColor(colors.HexColor("#4f5d75"))
         p.rect(0, 0, width, 38, fill=1, stroke=0)
         p.setFillColor(colors.white)
@@ -1068,8 +1053,10 @@ class FeeReceiptPDFView(APIView):
             f'attachment; filename="fee_receipt_{student.student_id}.pdf"'
         )
         return response
+
+
 # ============================================================
-# ✅ CERTIFICATE GENERATOR PDF
+# CERTIFICATE GENERATOR PDF
 # ============================================================
 class CertificateGeneratorView(APIView):
     permission_classes = [IsAuthenticated]
@@ -1089,30 +1076,30 @@ class CertificateGeneratorView(APIView):
         buffer = io.BytesIO()
         p = canvas.Canvas(buffer, pagesize=(PAGE_W, PAGE_H))
 
-        # ── Gold Border ──────────────────────────────────────
+        # Gold Border
         p.setStrokeColor(colors.HexColor("#c9a84c"))
         p.setLineWidth(8)
         p.rect(20, 20, PAGE_W - 40, PAGE_H - 40, fill=0, stroke=1)
         p.setLineWidth(2)
         p.rect(30, 30, PAGE_W - 60, PAGE_H - 60, fill=0, stroke=1)
 
-        # ── Organisation Name ─────────────────────────────────
+        # Organisation Name
         p.setFillColor(colors.HexColor("#4f5d75"))
         p.setFont("Helvetica-Bold", 28)
         p.drawCentredString(PAGE_W / 2, PAGE_H - 90, "LEARNMORE TECHNOLOGIES")
 
-        # ── Certificate Title ─────────────────────────────────
+        # Certificate Title
         p.setFillColor(colors.HexColor("#c9a84c"))
         p.setFont("Helvetica-Bold", 22)
         p.drawCentredString(PAGE_W / 2, PAGE_H - 130, "CERTIFICATE OF COMPLETION")
 
-        # ── Divider Lines ─────────────────────────────────────
+        # Divider Lines
         p.setStrokeColor(colors.HexColor("#c9a84c"))
         p.setLineWidth(1.5)
         p.line(100, PAGE_H - 145, PAGE_W - 100, PAGE_H - 145)
         p.line(100, PAGE_H - 150, PAGE_W - 100, PAGE_H - 150)
 
-        # ── Body Text ─────────────────────────────────────────
+        # Body Text
         p.setFillColor(colors.black)
         p.setFont("Helvetica", 13)
         p.drawCentredString(PAGE_W / 2, PAGE_H - 195, "This is to certify that")
@@ -1148,7 +1135,7 @@ class CertificateGeneratorView(APIView):
         p.drawCentredString(PAGE_W / 2, PAGE_H - 345,
                             f"Date of Issue: {issue_date}   |   Student ID: {student.student_id}")
 
-        # ── Footer Signatures ─────────────────────────────────
+        # Footer Signatures
         sig_y = 70
         p.setFont("Helvetica-Bold", 11)
         p.setFillColor(colors.HexColor("#4f5d75"))
@@ -1168,7 +1155,7 @@ class CertificateGeneratorView(APIView):
         p.setFont("Helvetica", 9)
         p.drawCentredString(PAGE_W - 155, sig_y - 14, "Learnmore Technologies")
 
-        # ── Cert ID watermark ──────────────────────────────────
+        # Cert ID watermark
         p.setFillColor(colors.HexColor("#eeeeee"))
         p.setFont("Helvetica", 8)
         cert_id = f"Cert ID: LMT-{student.student_id}-{localdate().strftime('%Y')}"
@@ -1182,7 +1169,7 @@ class CertificateGeneratorView(APIView):
 
 
 # ============================================================
-# ✅ STUDENT LIST EXCEL EXPORT
+# STUDENT LIST EXCEL EXPORT
 # ============================================================
 class StudentListExcelView(APIView):
     permission_classes = [IsAuthenticated]
@@ -1194,7 +1181,7 @@ class StudentListExcelView(APIView):
         ws = wb.active
         ws.title = "Students"
 
-        # ── Styles ────────────────────────────────────────────
+        # Styles
         header_fill   = PatternFill("solid", fgColor="4F5D75")
         header_font   = Font(bold=True, color="FFFFFF", size=11)
         center_align  = Alignment(horizontal="center", vertical="center")
@@ -1210,7 +1197,7 @@ class StudentListExcelView(APIView):
         ]
         col_widths = [6, 14, 22, 14, 26, 22, 14, 16, 14, 14, 14, 12, 14]
 
-        # ── Header Row ────────────────────────────────────────
+        # Header Row
         ws.row_dimensions[1].height = 28
         for col_num, (header, width) in enumerate(zip(headers, col_widths), 1):
             cell = ws.cell(row=1, column=col_num, value=header)
@@ -1222,7 +1209,7 @@ class StudentListExcelView(APIView):
                 openpyxl.utils.get_column_letter(col_num)
             ].width = width
 
-        # ── Data Rows ─────────────────────────────────────────
+        # Data Rows
         for row_num, student in enumerate(students, 2):
             row_fill = alt_fill if row_num % 2 == 0 else None
             data = [
@@ -1251,7 +1238,7 @@ class StudentListExcelView(APIView):
                 if col_num == 13 and isinstance(value, float) and value > 0:
                     cell.font = Font(color="CC0000", bold=True)
 
-        # ── Summary Row ───────────────────────────────────────
+        # Summary Row
         last_row = len(students) + 2
         ws.cell(row=last_row, column=1, value="TOTAL").font = Font(bold=True)
         ws.cell(row=last_row, column=1).fill = PatternFill("solid", fgColor="4DA3FF")
@@ -1264,7 +1251,7 @@ class StudentListExcelView(APIView):
             cell.alignment = center_align
             cell.border    = thin_border
 
-        # ── Freeze header ─────────────────────────────────────
+        # Freeze header
         ws.freeze_panes = "A2"
 
         buffer = io.BytesIO()
