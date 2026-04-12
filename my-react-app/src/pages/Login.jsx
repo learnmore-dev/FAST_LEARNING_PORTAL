@@ -72,7 +72,7 @@ const Login = () => {
             <Nav>
               <Button 
                 variant="outline-success" 
-                onClick={() => window.open('http://localhost:8000/seo/', '_blank')}
+                onClick={() => window.open('https://enquiry.edulearnntech.in/seo/', '_blank')}
                 className="d-flex align-items-center gap-2"
               >
                 <FaChartLine />
