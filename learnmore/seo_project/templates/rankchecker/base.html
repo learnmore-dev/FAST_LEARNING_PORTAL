@@ -1,0 +1,35 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}RankRadar - SEO Rank Checker{% endblock %}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'rankchecker/css/style.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/seo/" class="logo">Rank<span>Radar</span></a>
+            <div class="nav-links">
+                <a href="/seo/">Home</a>
+                <a href="/seo/bulk/">Bulk Scan</a>
+                <a href="/seo/history/">History</a>
+                <a href="/seo/dashboard/">Dashboard</a>
+                <a href="http://localhost:5173/login">Back to Login</a>
+            </div>
+        </div>
+    </nav>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+    <footer class="footer">
+        <p>Powered by Serper.dev API | Real-time Google Rankings</p>
+    </footer>
+    <script src="{% static 'rankchecker/js/main.js' %}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

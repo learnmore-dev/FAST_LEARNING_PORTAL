@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Row, Col, Badge, Table, Card, Button, Spinner, Tabs, Tab } from 'react-bootstrap';
-import { getAttendance, markAttendance, applyLeave, getMyLeaves, getDashboardAlerts } from '../services/api';
+import { Container, Row, Col, Badge, Table, Card, Button, Spinner, Tabs, Tab, Modal, Form } from 'react-bootstrap';
+import { getAttendance, markAttendance, applyLeave, getMyLeaves, getDashboardAlerts, updateEnquiry } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AttendanceCard from '../components/AttendanceCard';
 import MonthlyAttendance from '../components/MonthlyAttendance';
 import LeaveModal from '../components/LeaveModal';
 import { toast } from 'react-toastify';
-import { FaBell, FaWhatsapp, FaMoneyBillWave, FaPhone } from 'react-icons/fa';
+import { FaBell, FaWhatsapp, FaMoneyBillWave, FaPhone, FaEdit, FaSave, FaTimes } from 'react-icons/fa';
 
 const Home = () => {
   const [attendance, setAttendance]         = useState(null);
@@ -15,6 +15,16 @@ const Home = () => {
   const [loading, setLoading]               = useState(true);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const { user, isAdmin, isManager }        = useAuth();
+  
+  // States for follow-up edit modal
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingEnquiry, setEditingEnquiry] = useState(null);
+  const [editFormData, setEditFormData] = useState({
+    status: '',
+    next_followup: '',
+    comment: ''
+  });
+  const [updating, setUpdating] = useState(false);
 
   const loadData = async () => {
     try {
@@ -86,6 +96,39 @@ const Home = () => {
     window.open(url, '_blank');
   };
 
+  // ✅ Open Edit Modal for follow-up
+  const handleOpenEditModal = (enquiry) => {
+    setEditingEnquiry(enquiry);
+    setEditFormData({
+      status: enquiry.status || '',
+      next_followup: enquiry.next_followup || '',
+      comment: ''
+    });
+    setShowEditModal(true);
+  };
+
+  // ✅ Update follow-up status without leaving Home page
+  const handleUpdateFollowUp = async () => {
+    if (!editingEnquiry) return;
+    
+    setUpdating(true);
+    try {
+      await updateEnquiry(editingEnquiry.id, {
+        status: editFormData.status,
+        next_followup: editFormData.next_followup,
+        new_comment: editFormData.comment
+      });
+      toast.success('Follow-up updated successfully');
+      setShowEditModal(false);
+      setEditingEnquiry(null);
+      loadData(); // Refresh the alerts
+    } catch (error) {
+      toast.error('Failed to update follow-up');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   const getStatusBadge = (status) => {
     const map = { pending: 'warning', approved: 'success', rejected: 'danger' };
     return <Badge bg={map[status] || 'secondary'}>{status.toUpperCase()}</Badge>;
@@ -142,20 +185,34 @@ const Home = () => {
                         <th>Name</th>
                         <th>Mobile</th>
                         <th>Course</th>
+                        <th>Status</th>
                         <th>WhatsApp</th>
+                        <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
                       {alerts.followups.map((enq) => (
                         <tr key={enq.id}>
-                          <td>{enq.name}</td>
+                          <td>
+                            <strong>{enq.name}</strong>
+                            <br />
+                            <small className="text-muted">Next: {enq.next_followup || '—'}</small>
+                           </td>
                           <td>
                             <a href={`tel:${enq.mobile}`} className="text-decoration-none">
                               <FaPhone className="me-1" style={{ fontSize: 11 }} />
                               {enq.mobile}
                             </a>
-                          </td>
+                           </td>
                           <td>{enq.course || '-'}</td>
+                          <td>
+                            <Badge 
+                              bg={enq.status === 'Closed' ? 'danger' : enq.status === 'Joined' ? 'success' : 'info'}
+                              style={{ fontSize: 10 }}
+                            >
+                              {enq.status || 'New'}
+                            </Badge>
+                           </td>
                           <td>
                             <Button
                               size="sm"
@@ -165,7 +222,17 @@ const Home = () => {
                             >
                               <FaWhatsapp className="me-1" />Send
                             </Button>
-                          </td>
+                           </td>
+                          <td>
+                            <Button
+                              size="sm"
+                              variant="outline-primary"
+                              style={{ fontSize: 11, padding: '2px 8px' }}
+                              onClick={() => handleOpenEditModal(enq)}
+                            >
+                              <FaEdit className="me-1" />Update
+                            </Button>
+                           </td>
                         </tr>
                       ))}
                     </tbody>
@@ -208,7 +275,7 @@ const Home = () => {
                           <td style={{ fontSize: 11 }}>{std.course}</td>
                           <td>
                             <Badge bg="danger">₹{std.pending_fee}</Badge>
-                          </td>
+                           </td>
                           <td>
                             <Button
                               size="sm"
@@ -218,7 +285,7 @@ const Home = () => {
                             >
                               <FaWhatsapp className="me-1" />Send
                             </Button>
-                          </td>
+                           </td>
                         </tr>
                       ))}
                     </tbody>
@@ -269,6 +336,66 @@ const Home = () => {
         onHide={() => setShowLeaveModal(false)}
         onSubmit={handleApplyLeave}
       />
+
+      {/* ======= Edit Follow-up Modal ======= */}
+      <Modal show={showEditModal} onHide={() => setShowEditModal(false)} centered size="md">
+        <Modal.Header closeButton style={{ background: '#fff3cd' }}>
+          <Modal.Title>
+            <FaEdit className="me-2" />
+            Update Follow-up - {editingEnquiry?.name}
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <Form>
+            <Form.Group className="mb-3">
+              <Form.Label>Status</Form.Label>
+              <Form.Select
+                value={editFormData.status}
+                onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}
+              >
+                <option value="">Select Status</option>
+                <option value="Today">Today</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Just Followup">Just Followup</option>
+                <option value="Closed">Closed</option>
+                <option value="Joined">Joined</option>
+                <option value="Visited">Visited</option>
+                <option value="Not Interested">Not Interested</option>
+                <option value="Call Later">Call Later</option>
+              </Form.Select>
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Next Follow-up Date</Form.Label>
+              <Form.Control
+                type="date"
+                value={editFormData.next_followup}
+                onChange={(e) => setEditFormData({ ...editFormData, next_followup: e.target.value })}
+              />
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Comment / Remark</Form.Label>
+              <Form.Control
+                as="textarea"
+                rows={3}
+                placeholder="Add update notes..."
+                value={editFormData.comment}
+                onChange={(e) => setEditFormData({ ...editFormData, comment: e.target.value })}
+              />
+            </Form.Group>
+          </Form>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={() => setShowEditModal(false)}>
+            <FaTimes className="me-1" /> Cancel
+          </Button>
+          <Button variant="primary" onClick={handleUpdateFollowUp} disabled={updating}>
+            {updating ? <Spinner size="sm" className="me-2" /> : <FaSave className="me-2" />}
+            {updating ? 'Updating...' : 'Update'}
+          </Button>
+        </Modal.Footer>
+      </Modal>
 
     </Container>
   );

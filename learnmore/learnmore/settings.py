@@ -31,7 +31,8 @@ ALLOWED_HOSTS = [
     'localhost',
     '127.0.0.1',
     '*',
-    'enquiry.edulearnntech.in',          # added for domain
+    'enquiry.edulearnntech.in', 
+    "http://localhost:5173"         # added for domain
 ]
 
 # Application definition
@@ -47,6 +48,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "corsheaders",          # pip install django-cors-headers
     "enquiries",
+    'seo_project.apps.SeoProjectConfig'
 ]
 
 MIDDLEWARE = [
@@ -59,6 +61,8 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+
+CORS_ALLOW_ALL_ORIGINS = True
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -175,3 +179,5 @@ STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+
+SERPER_API_KEY = 'f16c15c90a5e7dc19aaf9d365bd6529251ae9faa'

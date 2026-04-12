@@ -1,0 +1,76 @@
+{% extends "rankchecker/base.html" %}
+{% load static %}
+
+{% block title %}Ranking History{% endblock %}
+
+{% block content %}
+<div class="wrapper">
+    <div class="hero">
+        <h1>📈 <span>Ranking</span> History</h1>
+        <p class="subtitle">Track your SEO performance over time</p>
+    </div>
+
+    <!-- Filter Form -->
+    <div class="filter-card">
+        <form method="GET" class="filter-form">
+            <input type="text" name="keyword" placeholder="Filter by keyword..." value="{{ keyword_filter }}">
+            <input type="text" name="url" placeholder="Filter by URL..." value="{{ url_filter }}">
+            <select name="days">
+                <option value="7" {% if days == 7 %}selected{% endif %}>Last 7 days</option>
+                <option value="30" {% if days == 30 %}selected{% endif %}>Last 30 days</option>
+                <option value="90" {% if days == 90 %}selected{% endif %}>Last 90 days</option>
+                <option value="365" {% if days == 365 %}selected{% endif %}>Last year</option>
+            </select>
+            <button type="submit" class="btn-primary">Filter</button>
+        </form>
+    </div>
+
+    <div class="history-container">
+        {% for item in page_obj %}
+        <div class="history-group">
+            <div class="history-header">
+                <div class="history-keyword">{{ item.keyword }}</div>
+                <div class="history-url"><a href="{{ item.url }}" target="_blank">{{ item.url|truncatechars:60 }}</a></div>
+                <div class="history-stats">
+                    <span>Best: #{{ item.best_position|default:"N/A" }}</span>
+                    <span>Avg: {{ item.avg_position|default:"N/A" }}</span>
+                    <span>Last: {{ item.last_check|timesince }} ago</span>
+                </div>
+            </div>
+            <div class="history-timeline">
+                {% for entry in item.entries|slice:":10" %}
+                <div class="history-entry">
+                    <div class="entry-position {% if entry.position <= 3 %}pos-great{% elif entry.position <= 10 %}pos-good{% else %}pos-ok{% endif %}">
+                        #{{ entry.position|default:"N/A" }}
+                    </div>
+                    <div class="entry-date">{{ entry.checked_at|date:"M d, H:i" }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% empty %}
+        <div class="empty-state">
+            <p>No historical data found. Run some rank checks first!</p>
+            <a href="/" class="btn-primary">Start Checking</a>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Pagination -->
+    {% if page_obj.has_other_pages %}
+    <div class="pagination">
+        {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}{% if keyword_filter %}&keyword={{ keyword_filter }}{% endif %}{% if url_filter %}&url={{ url_filter }}{% endif %}{% if days %}&days={{ days }}{% endif %}">← Previous</a>
+        {% endif %}
+        
+        <span class="current-page">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        
+        {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}{% if keyword_filter %}&keyword={{ keyword_filter }}{% endif %}{% if url_filter %}&url={{ url_filter }}{% endif %}{% if days %}&days={{ days }}{% endif %}">Next →</a>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <a href="/" class="back-btn">← Back to Home</a>
+</div>
+{% endblock %}
