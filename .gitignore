@@ -15,3 +15,4 @@ staticfiles/
 # Temporary / backup files
 *.save
 *.pyy
+learnmore/db.sqlite3

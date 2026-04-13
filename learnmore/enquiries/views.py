@@ -133,26 +133,35 @@ class GroupDetailView(generics.RetrieveUpdateDestroyAPIView):
 # ============================================================
 # ATTENDANCE
 # ============================================================
+# ============================================================
+# ATTENDANCE
+# ============================================================
 class AttendanceView(APIView):
+    """Every user — sirf apna attendance dekhega aur mark karega"""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        is_admin = request.user.is_superuser or request.user.is_staff
         today = localdate()
         current_local_time = localtime()
 
-        today_qs = Attendance.objects.filter(created_at__date=today)
+        # ✅ STRICT: Hamesha sirf logged-in user ka data
+        today_qs = Attendance.objects.filter(
+            user=request.user,
+            created_at__date=today
+        ).order_by("created_at")
+
         monthly_qs = Attendance.objects.filter(
+            user=request.user,
             created_at__month=current_local_time.month,
             created_at__year=current_local_time.year,
-        )
-        if not is_admin:
-            today_qs = today_qs.filter(user=request.user)
-            monthly_qs = monthly_qs.filter(user=request.user)
+        ).order_by("created_at")
 
-        today_qs = today_qs.order_by("created_at")
-        monthly_qs = monthly_qs.order_by("created_at")
+        def fmt(seconds):
+            h = int(seconds // 3600)
+            m = int((seconds % 3600) // 60)
+            return f"{h}h {m:02d}m"
 
+        # Monthly summary calculate karo
         daily_data = {}
         total_month_seconds = 0
         last_in_time = None
@@ -161,7 +170,12 @@ class AttendanceView(APIView):
             local_created = localtime(log.created_at)
             date_key = str(local_created.date())
             if date_key not in daily_data:
-                daily_data[date_key] = {"date": date_key, "start": None, "end": None, "hours_seconds": 0}
+                daily_data[date_key] = {
+                    "date": date_key,
+                    "start": None,
+                    "end": None,
+                    "hours_seconds": 0
+                }
             if log.action == "IN":
                 last_in_time = local_created
                 if not daily_data[date_key]["start"]:
@@ -173,17 +187,12 @@ class AttendanceView(APIView):
                 total_month_seconds += worked
                 last_in_time = None
 
-        def fmt(seconds):
-            h = int(seconds // 3600)
-            m = int((seconds % 3600) // 60)
-            return f"{h}h {m:02d}m"
-
         monthly_summary = []
         for d in daily_data.values():
             d["hours"] = fmt(d["hours_seconds"])
             monthly_summary.append(d)
 
-        # Today's working hours
+        # Aaj ki working hours
         today_working_seconds = 0
         last_in_today = None
         for log in today_qs:
@@ -193,38 +202,107 @@ class AttendanceView(APIView):
             elif log.action == "OUT" and last_in_today:
                 today_working_seconds += (local_created - last_in_today).total_seconds()
                 last_in_today = None
-        today_working_hours = fmt(today_working_seconds) if today_working_seconds else None
 
         return Response({
-            "today": AttendanceSerializer(today_qs, many=True).data,
-            "monthly_summary": monthly_summary,
-            "today_working_hours": today_working_hours,
-            "total_month_hours": fmt(total_month_seconds),
+            "user":                request.user.username,   # confirm karega frontend ko
+            "today":               AttendanceSerializer(today_qs, many=True).data,
+            "monthly_summary":     monthly_summary,
+            "today_working_hours": fmt(today_working_seconds) if today_working_seconds else None,
+            "total_month_hours":   fmt(total_month_seconds),
         })
 
     def post(self, request):
         action = request.data.get("action")
         if action not in ["IN", "OUT"]:
-            return Response({"error": "action must be IN or OUT"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"error": "action must be IN or OUT"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        # Double IN check — agar already IN hai aur phir IN maara
+        last_log = Attendance.objects.filter(user=request.user).order_by("-created_at").first()
+        if last_log and last_log.action == action:
+            return Response(
+                {"error": f"Already marked {action}. Pehle {('OUT' if action == 'IN' else 'IN')} karo."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         attendance = Attendance.objects.create(user=request.user, action=action)
         return Response(AttendanceSerializer(attendance).data, status=status.HTTP_201_CREATED)
 
 
+# ============================================================
+# ADMIN ATTENDANCE — Sabhi users ka, filters ke saath
+# ============================================================
 class AdminAttendanceView(APIView):
+    """Sirf Admin — kisi bhi user ka attendance filter karke dekh sakta hai"""
     permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get(self, request):
-        user_id = request.query_params.get('user_id')
-        month = request.query_params.get('month')
-        qs = Attendance.objects.all().order_by('created_at')
+        qs = Attendance.objects.all().order_by("-created_at")
+
+        # Filters
+        user_id  = request.query_params.get("user_id")
+        month    = request.query_params.get("month")     # format: 2025-04
+        date     = request.query_params.get("date")      # format: 2025-04-04
+
         if user_id:
             qs = qs.filter(user_id=user_id)
         if month:
-            year, m = month.split('-')
+            year, m = month.split("-")
             qs = qs.filter(created_at__year=year, created_at__month=m)
-        return Response(AttendanceSerializer(qs, many=True).data)
+        if date:
+            qs = qs.filter(created_at__date=date)
 
+        def fmt(seconds):
+            h = int(seconds // 3600)
+            m = int((seconds % 3600) // 60)
+            return f"{h}h {m:02d}m"
 
+        # Per-user daily summary bhi bhejna
+        from collections import defaultdict
+        user_daily = defaultdict(lambda: defaultdict(lambda: {
+            "date": "", "start": None, "end": None,
+            "hours_seconds": 0, "hours": "0h 00m"
+        }))
+        last_in = {}
+        total_seconds_per_user = defaultdict(int)
+
+        for log in qs.order_by("created_at"):
+            local_created = localtime(log.created_at)
+            uid = log.user_id
+            date_key = str(local_created.date())
+            entry = user_daily[uid][date_key]
+            entry["date"] = date_key
+
+            if log.action == "IN":
+                last_in[uid] = local_created
+                if not entry["start"]:
+                    entry["start"] = local_created.strftime("%I:%M %p")
+            elif log.action == "OUT" and last_in.get(uid):
+                entry["end"] = local_created.strftime("%I:%M %p")
+                worked = (local_created - last_in[uid]).total_seconds()
+                entry["hours_seconds"] += worked
+                total_seconds_per_user[uid] += worked
+                entry["hours"] = fmt(entry["hours_seconds"])
+                last_in[uid] = None
+
+        # All users list (for dropdown in frontend)
+        all_users = list(
+            User.objects.all().values("id", "username", "email")
+        )
+
+        return Response({
+            "results":              AttendanceSerializer(qs, many=True).data,
+            "total_records":        qs.count(),
+            "all_users":            all_users,
+            "user_daily_summary":   {
+                str(uid): list(days.values())
+                for uid, days in user_daily.items()
+            },
+            "total_hours_per_user": {
+                str(uid): fmt(secs)
+                for uid, secs in total_seconds_per_user.items()
+            },
+        })
 # ============================================================
 # ENQUIRIES
 # ============================================================
@@ -771,7 +849,7 @@ class MyOperatorWebhookView(APIView):
         receiver_number = data.get("rdnis") or data.get("receiver_number", "")
         caller_name     = data.get("clid_name") or data.get("caller_name") or ""
 
-        # ---- Lookup from Enquiry/Student if name missing ----
+        # Lookup from Enquiry/Student if name missing
         if not caller_name and caller_number:
             clean_number = ''.join(filter(str.isdigit, caller_number))[-10:]
             enquiry = Enquiry.objects.filter(mobile__icontains=clean_number).first()
@@ -782,8 +860,8 @@ class MyOperatorWebhookView(APIView):
                 if student and student.name:
                     caller_name = student.name
 
-        # Call type detection (missed fix)
-        event = data.get("event")
+        # Call type detection
+        event    = data.get("event")
         duration = int(data.get("duration", 0) or 0)
         if str(event) == "1":
             call_type = "missed" if duration == 0 else "incoming"
@@ -800,23 +878,19 @@ class MyOperatorWebhookView(APIView):
         if not caller_number:
             return Response({"error": "caller_number required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Timezone conversion (UTC to IST)
-        from django.utils.timezone import is_naive, make_aware
-        import pytz
+        # ✅ FIXED: MyOperator already IST bhejta hai — koi UTC conversion nahi
         if start_time_str:
             try:
-                from django.utils.dateparse import parse_datetime
                 dt = parse_datetime(start_time_str)
                 if dt is None:
                     dt = datetime.datetime.strptime(start_time_str, "%Y-%m-%d %H:%M:%S")
-                if is_naive(dt):
-                    dt = pytz.UTC.localize(dt)
-                else:
-                    dt = dt.astimezone(pytz.UTC)
-                ist = pytz.timezone('Asia/Kolkata')
-                dt_ist = dt.astimezone(ist)
-                call_date = dt_ist.date()
-                call_time = dt_ist.time()
+                # Agar timezone info hai to IST mein convert karo
+                if not is_naive(dt):
+                    ist = pytz.timezone('Asia/Kolkata')
+                    dt  = dt.astimezone(ist)
+                # Naive hai to directly use karo — MyOperator ne IST diya hai
+                call_date = dt.date()
+                call_time = dt.time()
             except Exception as e:
                 logger.error(f"Time parse error: {e}")
                 call_date = localdate()

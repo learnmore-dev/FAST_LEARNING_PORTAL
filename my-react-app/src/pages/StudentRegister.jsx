@@ -38,7 +38,7 @@ const StudentRegister = () => {
     'iOS Development', 'Cyber Security', 'Cloud Computing', 'Digital Marketing',
     'UI/UX Design', 'DevOps', 'Blockchain', 'IoT', 'Ethical Hacking',
     'Software Testing', 'Full Stack Development', 'React JS', 'Angular',
-    'Node.js', 'PHP & MySQL', 'C/C++', 'Ruby on Rails'
+    'Node.js', 'PHP & MySQL', 'C/C++', 'Ruby on Rails','Data Analytics',  
   ];
 
   const branches = ['Kalyan Nagar', 'BTM Layout', 'Marathahalli', 'Hebbal', 'Electronic City', 'Koramangala'];
