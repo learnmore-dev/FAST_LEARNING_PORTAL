@@ -125,6 +125,9 @@ export const assignTrainer = (studentId, data) =>
 export const addTrainerPayment = (assignmentId, data) =>
   api.post(`/trainer-assignments/${assignmentId}/payments/`, data);
 
+export const updateTrainerAssignment = (id, data) =>
+  api.patch(`/trainer-assignments/${id}/update/`, data);
+
 // ================= USER APIS =================
 export const getUsers = (params) => api.get('/users/', { params });
 export const getUser = (id) => api.get(`/users/${id}/`);
@@ -145,11 +148,10 @@ export const getMyLeaves = () => api.get('/leave/');
 export const getAllLeaves = () => api.get('/leave/?all=true');
 export const updateLeaveStatus = (id, data) => api.put(`/leave/${id}/action/`, data);
 export const getAdminAttendance = (params) => api.get('/attendance/admin/', { params });
-export const updateTrainerAssignment = (id, data) => api.patch(`/trainer-assignments/${id}/update/`, data);
 export const getDashboardAlerts = () => api.get('/dashboard/alerts/');
 export const sendWhatsApp = (data) => api.post('/whatsapp/send/', data);
 
-// ================= ✅ DOCUMENTS & EXPORT =================
+// ================= DOCUMENTS & EXPORT =================
 export const downloadFeeReceipt = (studentId) =>
   api.get(`/students/${studentId}/fee-receipt/`, { responseType: 'blob' });
 
@@ -169,5 +171,18 @@ export const triggerDownload = (blob, filename) => {
   document.body.removeChild(a);
   window.URL.revokeObjectURL(url);
 };
+
+// ================= INSTALLMENT APIS ✅ NEW =================
+export const getStudentInstallments = (studentId) =>
+  api.get(`/students/${studentId}/installments/`);
+
+export const markInstallmentPaid = (studentId, installmentId, paymentMode = 'Cash') =>
+  api.patch(`/students/${studentId}/installments/`, {
+    installment_id: installmentId,
+    payment_mode: paymentMode,
+  });
+
+export const sendInstallmentReminders = () =>
+  api.get('/installments/send-reminders/');
 
 export default api;

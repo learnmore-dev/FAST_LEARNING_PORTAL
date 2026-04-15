@@ -5,7 +5,9 @@ import { FaFilePdf, FaCertificate } from 'react-icons/fa';  // ✅ new
 import {
   getStudents, getStudent, getTrainers, assignTrainer,
   markCourseComplete, addTrainerPayment, updateTrainerAssignment,
-  downloadFeeReceipt, downloadCertificate, triggerDownload  // ✅ new
+  downloadFeeReceipt, downloadCertificate, triggerDownload, 
+  getStudentInstallments, 
+  markInstallmentPaid  // ✅ new
 } from '../services/api';
 
 const StudentView = () => {
