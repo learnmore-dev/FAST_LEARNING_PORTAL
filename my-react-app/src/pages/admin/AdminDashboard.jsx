@@ -66,7 +66,7 @@ const AdminDashboard = () => {
     setAttendanceLoading(true);
     getAdminAttendance({ user_id: selectedUser, month: selectedMonth })
       .then(res => {
-        const raw = res.data;
+        const raw = res.data.results;
         const grouped = {};
         raw.forEach(entry => {
           const date = new Date(entry.created_at).toLocaleDateString('en-CA');
