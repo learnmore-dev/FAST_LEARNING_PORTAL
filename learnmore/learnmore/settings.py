@@ -1,3 +1,5 @@
+import os
+import sys
 """
 Django settings for learnmore project.
 
@@ -48,7 +50,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "corsheaders",          # pip install django-cors-headers
     "enquiries",
-    'seo_project.apps.SeoProjectConfig'
+    'seo_project.apps.SeoProjectConfig',
 ]
 
 MIDDLEWARE = [
@@ -183,3 +185,15 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 SERPER_API_KEY = 'f16c15c90a5e7dc19aaf9d365bd6529251ae9faa'
+
+import sys
+sys.path.insert(0, os.path.join(BASE_DIR, '..'))
+
+# ========== EMAIL CONFIGURATION ==========
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = 'altafmansoori04@gmail.com'
+EMAIL_HOST_PASSWORD = 'yjxb gzud wgmo ffgt'
+DEFAULT_FROM_EMAIL = 'Learnmore Technologies <altafmansoori04@gmail.com>'
