@@ -75,6 +75,7 @@ const AdminDashboard = () => {
     if (!selectedUser) return;
     setAttendanceLoading(true);
 
+
     const [year, month] = selectedMonth.split('-').map(Number);
     const firstDay = new Date(year, month - 1, 1);
     const lastDay = new Date(year, month, 0);
@@ -97,7 +98,17 @@ const AdminDashboard = () => {
           const date = new Date(rec.created_at).toLocaleDateString('en-CA');
           if (!attMap[date]) attMap[date] = { in: null, out: null };
           if (rec.action === 'IN') attMap[date].in = rec.created_at;
-          if (rec.action === 'OUT') attMap[date].out = rec.created_at;
+          if (rec.action === 'OUT') attMap[date].out = rec.created_a
+    getAdminAttendance({ user_id: selectedUser, month: selectedMonth })
+      .then(res => {
+        const raw = res.data.results;
+        const grouped = {};
+        raw.forEach(entry => {
+          const date = new Date(entry.created_at).toLocaleDateString('en-CA');
+          if (!grouped[date]) grouped[date] = { date, in: null, out: null };
+          if (entry.action === 'IN') grouped[date].in = entry.created_at;
+          if (entry.action === 'OUT') grouped[date].out = entry.created_at;
+
         });
 
         // ✅ Map leaves for selected user only (filter by user_id)

@@ -1,3 +1,5 @@
+import os
+import sys
 """
 Django settings for learnmore project.
 
@@ -49,7 +51,10 @@ INSTALLED_APPS = [
     "corsheaders",          # pip install django-cors-headers
     "enquiries",
     'seo_project.apps.SeoProjectConfig',
+<<<<<<< HEAD
     'celery',
+=======
+>>>>>>> 70666247f17b43db48b681baa835c20fc6d56726
 ]
 
 MIDDLEWARE = [
@@ -185,7 +190,14 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 SERPER_API_KEY = 'f16c15c90a5e7dc19aaf9d365bd6529251ae9faa'
 
+<<<<<<< HEAD
 
+=======
+import sys
+sys.path.insert(0, os.path.join(BASE_DIR, '..'))
+
+# ========== EMAIL CONFIGURATION ==========
+>>>>>>> 70666247f17b43db48b681baa835c20fc6d56726
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 587
@@ -193,6 +205,7 @@ EMAIL_USE_TLS = True
 EMAIL_HOST_USER = 'altafmansoori04@gmail.com'
 EMAIL_HOST_PASSWORD = 'yjxb gzud wgmo ffgt'
 DEFAULT_FROM_EMAIL = 'Learnmore Technologies <altafmansoori04@gmail.com>'
+<<<<<<< HEAD
 
 MYOPERATOR_WHATSAPP_API_KEY = 'B5DVTNfZGlvmPyEC63UcqFTbUlx7Kfd2I6o7a6chfa'
 MYOPERATOR_COMPANY_ID = '69bdaed1f68b538'
@@ -234,3 +247,5 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': crontab(hour=8, minute=30),
     },
 }
+=======
+>>>>>>> 70666247f17b43db48b681baa835c20fc6d56726

@@ -184,12 +184,14 @@ export const markInstallmentPaid = (studentId, installmentId, paymentMode = 'Cas
 
 export const sendInstallmentReminders = () =>
   api.get('/installments/send-reminders/');
+
 // ✅ responseType: 'arraybuffer' zaroori hai Excel ke liye
 export const exportAttendanceExcel = (params) =>
   api.get('/attendance/export-excel/', {
     params,
     responseType: 'arraybuffer', // 👈 yeh line add karo
   });
+
 
 
 export default api;
