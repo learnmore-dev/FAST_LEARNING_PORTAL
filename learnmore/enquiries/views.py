@@ -9,6 +9,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
 import requests as http_requests
 import os
+import datetime as dt_mod
 from django.http import HttpResponse
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -24,7 +25,7 @@ import pytz
 from .models import (
     Enquiry, EnquiryComment, CallLog, Attendance,
     Student, StudentPayment, Trainer,
-    StudentTrainerAssignment, TrainerPayment, Leave
+    StudentTrainerAssignment, TrainerPayment, Leave, StudentInstallment
 )
 from .serializers import (
     UserSerializer, GroupSerializer, CreateUserSerializer,
@@ -144,10 +145,8 @@ class AttendanceView(APIView):
         today = localdate()
         current_local_time = localtime()
 
-        # ✅ STRICT: Hamesha sirf logged-in user ka data
         today_qs = Attendance.objects.filter(
-            user=request.user,
-            created_at__date=today
+            user=request.user, created_at__date=today
         ).order_by("created_at")
 
         monthly_qs = Attendance.objects.filter(
@@ -161,7 +160,6 @@ class AttendanceView(APIView):
             m = int((seconds % 3600) // 60)
             return f"{h}h {m:02d}m"
 
-        # Monthly summary calculate karo
         daily_data = {}
         total_month_seconds = 0
         last_in_time = None
@@ -170,12 +168,7 @@ class AttendanceView(APIView):
             local_created = localtime(log.created_at)
             date_key = str(local_created.date())
             if date_key not in daily_data:
-                daily_data[date_key] = {
-                    "date": date_key,
-                    "start": None,
-                    "end": None,
-                    "hours_seconds": 0
-                }
+                daily_data[date_key] = {"date": date_key, "start": None, "end": None, "hours_seconds": 0}
             if log.action == "IN":
                 last_in_time = local_created
                 if not daily_data[date_key]["start"]:
@@ -192,7 +185,6 @@ class AttendanceView(APIView):
             d["hours"] = fmt(d["hours_seconds"])
             monthly_summary.append(d)
 
-        # Aaj ki working hours
         today_working_seconds = 0
         last_in_today = None
         for log in today_qs:
@@ -203,12 +195,47 @@ class AttendanceView(APIView):
                 today_working_seconds += (local_created - last_in_today).total_seconds()
                 last_in_today = None
 
+        # Leave map for current month
+        first_day = today.replace(day=1)
+        if today.month == 12:
+            last_day = today.replace(year=today.year + 1, month=1, day=1) - dt_mod.timedelta(days=1)
+        else:
+            last_day = today.replace(month=today.month + 1, day=1) - dt_mod.timedelta(days=1)
+
+        leaves = Leave.objects.filter(
+            user=request.user,
+            from_date__lte=last_day,
+            to_date__gte=first_day,
+        ).exclude(status='rejected')
+
+        leave_map = {}
+        for leave in leaves:
+            curr = leave.from_date
+            while curr <= leave.to_date:
+                if curr.month == today.month:
+                    leave_map[str(curr)] = {
+                        'leave_type': leave.leave_type,
+                        'status': leave.status,
+                        'duration': leave.duration,
+                    }
+                curr += dt_mod.timedelta(days=1)
+
+        # Optional Holiday count
+        oh_used = Leave.objects.filter(
+            user=request.user,
+            leave_type='OH',
+            from_date__year=today.year,
+        ).exclude(status='rejected').count()
+
         return Response({
-            "user":                request.user.username,   # confirm karega frontend ko
+            "user":                request.user.username,
             "today":               AttendanceSerializer(today_qs, many=True).data,
             "monthly_summary":     monthly_summary,
             "today_working_hours": fmt(today_working_seconds) if today_working_seconds else None,
             "total_month_hours":   fmt(total_month_seconds),
+            "leave_map":           leave_map,
+            "oh_used_this_year":   oh_used,
+            "oh_limit":            4,
         })
 
     def post(self, request):
@@ -227,8 +254,6 @@ class AttendanceView(APIView):
             )
         attendance = Attendance.objects.create(user=request.user, action=action)
         return Response(AttendanceSerializer(attendance).data, status=status.HTTP_201_CREATED)
-
-
 # ============================================================
 # ADMIN ATTENDANCE — Sabhi users ka, filters ke saath
 # ============================================================
@@ -452,43 +477,104 @@ class StudentListCreateView(APIView):
 
     def get(self, request):
         qs = Student.objects.all().order_by("-created_at")
+
         mobile = request.GET.get("mobile")
-        if mobile: qs = qs.filter(mobile__icontains=mobile)
+        if mobile:
+            qs = qs.filter(mobile__icontains=mobile)
+
         search = request.GET.get("search")
         if search:
-            qs = qs.filter(Q(name__icontains=search) | Q(mobile__icontains=search) | Q(student_id__icontains=search))
+            qs = qs.filter(
+                Q(name__icontains=search) |
+                Q(mobile__icontains=search) |
+                Q(student_id__icontains=search)
+            )
+
         page = int(request.GET.get("page", 1))
         page_size = int(request.GET.get("page_size", 10))
+
         total = qs.count()
         start = (page - 1) * page_size
         end = start + page_size
+
         return Response({
             "results": StudentSerializer(qs[start:end], many=True).data,
-            "total": total, "page": page, "page_size": page_size,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
             "total_pages": (total + page_size - 1) // page_size,
         })
 
     def post(self, request):
+        print("🔥 STUDENT POST HIT")  # ✅ DEBUG
+
         serializer = StudentSerializer(data=request.data)
-        if serializer.is_valid():
-            student = serializer.save()
-            paid_fee = Decimal(str(request.data.get("paid_fee", 0) or 0))
-            if paid_fee > 0:
-                StudentPayment.objects.create(student=student, amount=paid_fee, payment_mode=request.data.get("payment_mode", "Cash"))
-            trainer_id = request.data.get("trainer")
-            if trainer_id:
-                try:
-                    trainer = Trainer.objects.get(pk=trainer_id)
-                    StudentTrainerAssignment.objects.create(
-                        student=student, trainer=trainer, topic=student.course,
-                        start_date=student.joining_date, payment_amount=Decimal("0.00"), payment_status="pending"
-                    )
-                except Trainer.DoesNotExist:
-                    pass
-            return Response(StudentSerializer(student).data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+        if not serializer.is_valid():
+            print("❌ ERROR 👉", serializer.errors)  # ✅ DEBUG
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+        # ✅ Create Student
+        student = serializer.save()
+
+        # ✅ Paid Fee
+        paid_fee = Decimal(str(request.data.get("paid_fee_input", 0) or 0))
+
+        if paid_fee > 0:
+            StudentPayment.objects.create(
+                student=student,
+                amount=paid_fee,
+                payment_mode=request.data.get("payment_mode", "Cash")
+            )
+
+        # ✅ Installments
+        payment_plan = request.data.get("payment_plan", "full")
+        installments_data = request.data.get("installments_input", [])
+
+        # First installment (already paid)
+        if payment_plan != "full" and paid_fee > 0:
+            StudentInstallment.objects.create(
+                student=student,
+                installment_number=1,
+                amount=paid_fee,
+                due_date=student.joining_date,
+                paid_date=student.joining_date,
+                status="paid",
+            )
+
+        # Remaining installments
+        for inst in installments_data:
+            try:
+                StudentInstallment.objects.create(
+                    student=student,
+                    installment_number=inst.get("installment_number"),
+                    amount=Decimal(str(inst.get("amount", 0))),
+                    due_date=inst.get("due_date"),
+                    status="pending",
+                )
+            except Exception as e:
+                print("❌ Installment Error 👉", e)
+
+        # ✅ Trainer assign
+        trainer_id = request.data.get("trainer")
+        if trainer_id:
+            try:
+                trainer = Trainer.objects.get(pk=trainer_id)
+                StudentTrainerAssignment.objects.create(
+                    student=student,
+                    trainer=trainer,
+                    topic=student.course,
+                    start_date=student.joining_date,
+                    payment_amount=Decimal("0.00"),
+                    payment_status="pending"
+                )
+            except Trainer.DoesNotExist:
+                print("❌ Trainer not found")
+
+        return Response(
+            StudentSerializer(student).data,
+            status=status.HTTP_201_CREATED
+        )
 class StudentDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -614,11 +700,36 @@ class LeaveApplyView(APIView):
     def post(self, request):
         serializer = LeaveSerializer(data=request.data)
         if serializer.is_valid():
-            serializer.save(user=request.user)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
+            leave_type = serializer.validated_data.get('leave_type')
+            from_date = serializer.validated_data.get('from_date')
+            auto_converted = False
+
+            # ✅ Optional Holiday limit: max 4/year
+            if leave_type == 'OH':
+                oh_count = Leave.objects.filter(
+                    user=request.user,
+                    leave_type='OH',
+                    from_date__year=from_date.year,
+                ).exclude(status='rejected').count()
+
+                if oh_count >= 4:
+                    # Auto-convert to Casual Leave
+                    auto_converted = True
+                    mutable_data = request.data.copy()
+                    mutable_data['leave_type'] = 'CL'
+                    serializer = LeaveSerializer(data=mutable_data)
+                    if not serializer.is_valid():
+                        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+            leave = serializer.save(user=request.user)
+            resp = LeaveSerializer(leave).data
+            if auto_converted:
+                resp['warning'] = (
+                    'Optional Holiday limit (4/year) exceed ho gayi. '
+                    'Leave automatically Casual Leave mein convert ho gayi hai.'
+                )
+            return Response(resp, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
 class LeaveActionView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
@@ -1339,3 +1450,672 @@ class StudentListExcelView(APIView):
         )
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         return response
+
+
+# ============================================================
+# YE VIEWS.PY MEIN ADD KARO — Existing code ke BAAD
+# ============================================================
+# IMPORTS ke saath ye bhi add karo file ke top mein:
+#   from .models import (..., StudentInstallment)
+#   from .serializers import (..., StudentInstallmentSerializer)
+#   from django.core.mail import send_mail
+#   from django.conf import settings
+# ============================================================
+
+
+# ============================================================
+# STUDENT LIST CREATE VIEW — EXISTING POST METHOD UPDATE KARO
+# Sirf post() method ke andar, StudentPayment.objects.create ke BAAD
+# ye installment logic add karo:
+# ============================================================
+#
+#   payment_plan = request.data.get("payment_plan", "full")
+#   installments_data = request.data.get("installments", [])
+#
+#   # Installment 1 — already paid, track karo
+#   if payment_plan != "full" and paid_fee > 0:
+#       StudentInstallment.objects.create(
+#           student=student,
+#           installment_number=1,
+#           amount=paid_fee,
+#           due_date=student.joining_date,
+#           paid_date=student.joining_date,
+#           status="paid",
+#       )
+#
+#   # Baaki installments — pending
+#   for inst in installments_data:
+#       StudentInstallment.objects.create(
+#           student=student,
+#           installment_number=inst["installment_number"],
+#           amount=Decimal(str(inst["amount"])),
+#           due_date=inst["due_date"],
+#           status="pending",
+#       )
+# ============================================================
+
+
+# ============================================================
+# INSTALLMENT VIEWS — NEW — copy-paste karo views.py mein
+# ============================================================
+
+class StudentInstallmentView(APIView):
+    """Student ke installments dekhna aur mark paid karna"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, student_id):
+        try:
+            student = Student.objects.get(pk=student_id)
+        except Student.DoesNotExist:
+            return Response({"error": "Student not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        installments = StudentInstallment.objects.filter(student=student)
+        return Response(StudentInstallmentSerializer(installments, many=True).data)
+
+    def patch(self, request, student_id):
+        """Mark installment as paid"""
+        installment_id = request.data.get("installment_id")
+        try:
+            installment = StudentInstallment.objects.get(pk=installment_id, student_id=student_id)
+        except StudentInstallment.DoesNotExist:
+            return Response({"error": "Installment not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        if installment.status == "paid":
+            return Response({"error": "Already paid"}, status=status.HTTP_400_BAD_REQUEST)
+
+        payment_mode = request.data.get("payment_mode", "Cash")
+
+        # StudentPayment record bhi banao
+        StudentPayment.objects.create(
+            student=installment.student,
+            amount=installment.amount,
+            payment_mode=payment_mode,
+        )
+
+        installment.status = "paid"
+        installment.paid_date = localdate()
+        installment.save()
+
+        return Response({
+            "message": f"Installment {installment.installment_number} marked as paid",
+            "installment": StudentInstallmentSerializer(installment).data,
+        })
+
+
+# ============================================================
+# INSTALLMENT REMINDER SEND — Admin trigger (manual / cron)
+# ============================================================
+class SendInstallmentRemindersView(APIView):
+    """
+    Admin manually trigger kar sakta hai, ya cron se management command chalao.
+    GET /api/installments/send-reminders/
+    """
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        today = localdate()
+        count = _send_reminders_for_date(today)
+        return Response({"message": f"{count} reminders sent for {today}"})
+
+
+def _send_reminders_for_date(target_date):
+    """
+    Har din 8 AM chalata hai.
+    Saare pending installments jinka due_date <= aaj hai — reminder bhejta hai.
+    Jab tak student pay nahi karta, har din jayega.
+    Pay ho gaya to status='paid' hoga aur automatically band ho jayega.
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+
+    # ✅ due_date__lte — aaj ki + pehle ki saari unpaid installments
+    installments = StudentInstallment.objects.filter(
+        due_date__lte=target_date,
+        status="pending",           # sirf unpaid — paid hone pe automatically band
+    ).select_related("student")
+
+    count = 0
+    for inst in installments:
+        student = inst.student
+
+        # Contact info nahi hai to skip
+        if not student.mobile and not student.email:
+            logger.warning(f"⚠️ No contact info for {student.name} (ID: {student.student_id}) — skipping")
+            continue
+
+        # Email reminder
+        try:
+            if student.email:
+                _send_email_reminder(student, inst)
+                logger.info(f"✅ Email sent → {student.name} ({student.email}) | Installment {inst.installment_number} | Due: {inst.due_date} | Rs.{inst.amount}")
+        except Exception as e:
+            logger.error(f"❌ Email FAILED → {student.name}: {e}")
+
+        # WhatsApp reminder
+        try:
+            if student.mobile:
+                _send_whatsapp_reminder(student, inst)
+                logger.info(f"✅ WhatsApp sent → {student.name} ({student.mobile}) | Installment {inst.installment_number}")
+        except Exception as e:
+            logger.error(f"❌ WhatsApp FAILED → {student.name}: {e}")
+
+        count += 1
+
+    logger.info(f"📊 Total reminders sent: {count} | Date: {target_date}")
+    return count
+
+def _send_email_reminder(student, installment):
+    """Send email reminder for due installment"""
+    from django.core.mail import send_mail
+    from django.conf import settings
+
+    # If no email is provided, skip sending
+    if not student.email:
+        return
+
+    subject = f"Fee Installment Due Today — {student.name} | Learnmore Technologies"
+
+    message = f"""
+Dear {student.name},
+
+We hope you are doing well.
+
+This is a gentle reminder that your fee installment for the course "{student.course}" at Learnmore Technologies is due today.
+
+Installment Details:
+- Installment Number : {installment.installment_number}
+- Due Date           : {installment.due_date.strftime('%d %B %Y')}
+- Amount Due         : Rs. {installment.amount}
+
+We kindly request you to make the payment at your earliest convenience.
+
+If you have already completed the payment, please ignore this message.
+
+Thank you for your attention.
+
+Warm regards,  
+Learnmore Technologies  
+Mobile: 90365 24555  
+Website: www.learnmoretechnologies.in
+    """.strip()
+
+    send_mail(
+        subject=subject,
+        message=message,
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@learnmoretechnologies.in'),
+        recipient_list=[student.email],
+        fail_silently=False,
+    )
+
+# class WhatsAppWebhookView(APIView):
+#     permission_classes = [AllowAny]
+
+#     def post(self, request):
+#         import logging
+#         logger = logging.getLogger(__name__)
+#         data = request.data
+#         logger.info(f"WhatsApp Webhook received: {data}")
+
+#         # Message extract karo
+#         phone   = data.get("from") or data.get("mobile") or data.get("phone", "")
+#         message = data.get("text") or data.get("message") or data.get("body", "")
+
+#         logger.info(f"WhatsApp from {phone}: {message}")
+
+#         return Response({"status": "received"}, status=status.HTTP_200_OK)        
+# views.py mein StudentListCreateView ka post() method yahan se replace karo
+# (Sirf post() method change ho raha hai, GET same hai)
+
+# ✅ class ke bahar hona chahiye
+def _send_whatsapp_reminder(student, installment):
+    """WhatsApp reminder for installment - FIXED"""
+    import requests
+    from django.conf import settings
+    
+    api_key = settings.MYOPERATOR_WHATSAPP_API_KEY
+    company_id = settings.MYOPERATOR_COMPANY_ID
+    
+    phone = student.mobile
+    if not phone:
+        return False
+    
+    # Clean phone number
+    phone_clean = ''.join(filter(str.isdigit, phone))
+    if len(phone_clean) == 10:
+        phone = "91" + phone_clean
+    
+    # ✅ CORRECT MESSAGE
+    message = f"""📢 *Learnmore Technologies* - Fee Reminder
+
+Dear {student.name},
+
+This is a reminder that your installment is due:
+
+📌 *Installment:* {installment.installment_number}
+💰 *Amount:* Rs. {installment.amount}
+📅 *Due Date:* {installment.due_date.strftime('%d %B %Y')}
+
+Please make the payment at your earliest convenience.
+
+For any queries, contact us at 90365 24555
+
+Thank you,
+Learnmore Technologies Team"""
+    
+    url = "https://publicapi.myoperator.co/chat/messages"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "company_id": company_id,
+        "phone_number": phone,
+        "message": message
+    }
+    
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=10)
+        return resp.status_code == 200
+    except Exception as e:
+        print(f"WhatsApp error: {e}")
+        return False
+
+
+
+def _send_pending_fee_reminders():
+    """
+    AUTOMATIC - Har din pending fee wale students ko reminder bhejega
+    Celery Beat se daily 8 AM ko call hoga
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    today = localdate()
+    
+    # Active students jinka pending fee > 0 hai
+    # Aur jo installment plan pe nahi hain (kyunki unka already alag reminder hai)
+    students = Student.objects.filter(
+        active=True,
+        pending_fee__gt=0,
+        course_status__in=['ongoing', 'pending']  # Completed nahi
+    )
+    
+    count = 0
+    for student in students:
+        # Skip if no contact info
+        if not student.mobile and not student.email:
+            logger.warning(f"No contact for {student.name}")
+            continue
+        
+        # Check if already sent reminder today (optional - to avoid spam)
+        # You can add a last_reminder_sent field in Student model
+        # For now, sending daily is fine
+        
+        # EMAIL REMINDER
+        email_sent = False
+        if student.email:
+            try:
+                _send_pending_fee_email(student)
+                email_sent = True
+                logger.info(f"✅ Pending fee EMAIL sent to {student.name} ({student.email})")
+            except Exception as e:
+                logger.error(f"❌ Email failed for {student.name}: {e}")
+        
+        # WHATSAPP REMINDER
+        whatsapp_sent = False
+        if student.mobile:
+            try:
+                _send_pending_fee_whatsapp(student)
+                whatsapp_sent = True
+                logger.info(f"✅ Pending fee WHATSAPP sent to {student.name} ({student.mobile})")
+            except Exception as e:
+                logger.error(f"❌ WhatsApp failed for {student.name}: {e}")
+        
+        if email_sent or whatsapp_sent:
+            count += 1
+    
+    logger.info(f"📊 Total pending fee reminders sent: {count} on {today}")
+    return count
+
+def _send_pending_fee_email(student):
+    """Email for pending fee students"""
+    from django.core.mail import send_mail
+    from django.conf import settings
+    
+    if not student.email:
+        return
+    
+    subject = f"⚠️ Fee Payment Reminder - {student.name} | Learnmore Technologies"
+    
+    message = f"""
+Dear {student.name},
+
+We hope you are learning well at Learnmore Technologies.
+
+This is an automated reminder regarding your pending course fee.
+
+📊 *Fee Summary for {student.course}:*
+━━━━━━━━━━━━━━━━━━━━━━━
+💰 Total Fee:      Rs. {student.total_fee}
+✓ Paid Amount:    Rs. {student.paid_fee}
+⚠️ Pending Amount:  Rs. {student.pending_fee}
+━━━━━━━━━━━━━━━━━━━━━━━
+
+Please clear your pending fee at the earliest to continue uninterrupted learning.
+
+📞 For any queries, contact us at 90365 24555
+
+Thank you,
+Learnmore Technologies Team
+    """.strip()
+    
+    send_mail(
+        subject=subject,
+        message=message,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[student.email],
+        fail_silently=False,
+    )
+
+def _send_pending_fee_whatsapp(student):
+    """WhatsApp for pending fee students"""
+    import requests
+    from django.conf import settings
+    
+    api_key = settings.MYOPERATOR_WHATSAPP_API_KEY
+    company_id = settings.MYOPERATOR_COMPANY_ID
+    
+    phone = student.mobile
+    if not phone:
+        return
+    
+    phone_clean = ''.join(filter(str.isdigit, phone))
+    if len(phone_clean) == 10:
+        phone = "91" + phone_clean
+    
+    message = f"""📢 *Fee Payment Reminder* - Learnmore Technologies
+
+Dear {student.name},
+
+Your pending course fee needs attention:
+
+📚 *Course:* {student.course}
+⚠️ *Pending Amount:* Rs. {student.pending_fee}
+💰 *Total Fee:* Rs. {student.total_fee}
+✓ *Paid:* Rs. {student.paid_fee}
+
+Please clear your dues at the earliest.
+
+For payment assistance, contact: 90365 24555
+
+Thank you,
+Learnmore Technologies Team"""
+    
+    url = "https://publicapi.myoperator.co/chat/messages"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "company_id": company_id,
+        "phone_number": phone,
+        "message": message
+    }
+    
+    try:
+        requests.post(url, json=payload, headers=headers, timeout=10)
+    except Exception as e:
+        print(f"WhatsApp error: {e}")
+def _send_reminders_for_date(target_date):
+    """
+    Yeh function dono type ke reminders bhejega:
+    1. Installment wale students ko
+    2. Pending fee wale students ko (jo installment pe nahi hain)
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    # ========================================
+    # PART 1: Installment reminders
+    # ========================================
+    installments = StudentInstallment.objects.filter(
+        due_date__lte=target_date,
+        status="pending",
+    ).select_related("student")
+    
+    installment_count = 0
+    for inst in installments:
+        student = inst.student
+        
+        if not student.mobile and not student.email:
+            logger.warning(f"⚠️ No contact info for {student.name}")
+            continue
+        
+        # Email
+        if student.email:
+            try:
+                _send_email_reminder(student, inst)
+                logger.info(f"✅ Installment EMAIL → {student.name}")
+            except Exception as e:
+                logger.error(f"❌ Email FAILED → {student.name}: {e}")
+        
+        # WhatsApp
+        if student.mobile:
+            try:
+                _send_whatsapp_reminder(student, inst)
+                logger.info(f"✅ Installment WHATSAPP → {student.name}")
+            except Exception as e:
+                logger.error(f"❌ WhatsApp FAILED → {student.name}: {e}")
+        
+        installment_count += 1
+    
+    # ========================================
+    # PART 2: Pending fee reminders (non-installment students)
+    # ========================================
+    pending_count = _send_pending_fee_reminders()  # ✅ AUTO
+    
+    total = installment_count + pending_count
+    logger.info(f"📊 TOTAL REMINDERS: {installment_count} installments + {pending_count} pending fee = {total}")
+    return total
+
+import io
+import datetime as dt_mod
+import openpyxl
+from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
+from django.http import HttpResponse
+from django.utils.timezone import localtime, localdate
+from rest_framework.views import APIView
+from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework.response import Response
+from .models import Attendance, Leave, User
+
+class AdminAttendanceExcelView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        try:
+            user_id = request.query_params.get("user_id")
+            month_str = request.query_params.get("month")  # format: 2026-03
+
+            if not user_id or not month_str:
+                return Response({"error": "user_id and month required"}, status=400)
+
+            user = User.objects.get(pk=user_id)
+            year, month = map(int, month_str.split('-'))
+            first_day = dt_mod.date(year, month, 1)
+            if month == 12:
+                last_day = dt_mod.date(year+1, 1, 1) - dt_mod.timedelta(days=1)
+            else:
+                last_day = dt_mod.date(year, month+1, 1) - dt_mod.timedelta(days=1)
+
+            # Attendance records
+            qs = Attendance.objects.filter(
+                user=user, created_at__year=year, created_at__month=month
+            ).order_by("created_at")
+
+            att_map = {}
+            last_in = None
+            for log in qs:
+                lc = localtime(log.created_at)
+                dk = str(lc.date())
+                if dk not in att_map:
+                    att_map[dk] = {'start': None, 'end': None, 'seconds': 0}
+                if log.action == 'IN':
+                    last_in = lc
+                    if not att_map[dk]['start']:
+                        att_map[dk]['start'] = lc.strftime("%I:%M %p")
+                elif log.action == 'OUT' and last_in:
+                    att_map[dk]['end'] = lc.strftime("%I:%M %p")
+                    att_map[dk]['seconds'] += (lc - last_in).total_seconds()
+                    last_in = None
+
+            # Leaves (only approved/pending, not rejected)
+            leaves = Leave.objects.filter(
+                user=user, from_date__lte=last_day, to_date__gte=first_day
+            ).exclude(status='rejected')
+            LEAVE_LABELS = {'CL': 'Casual Leave', 'SL': 'Sick Leave',
+                            'EL': 'Earned Leave', 'OH': 'Optional Holiday'}
+            leave_map = {}
+            for lv in leaves:
+                curr = lv.from_date
+                while curr <= lv.to_date:
+                    if curr.month == month:
+                        leave_map[str(curr)] = {
+                            'type_label': LEAVE_LABELS.get(lv.leave_type, lv.leave_type),
+                            'status': lv.status,
+                        }
+                    curr += dt_mod.timedelta(days=1)
+
+            def fmt_sec(s):
+                return f"{int(s//3600)}h {int((s%3600)//60):02d}m" if s else '-'
+
+            # Build Excel
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = f"{first_day.strftime('%b %Y')}"
+
+            # Styles
+            hdr_fill = PatternFill("solid", fgColor="4F5D75")
+            hdr_font = Font(bold=True, color="FFFFFF", size=11)
+            ctr = Alignment(horizontal="center", vertical="center")
+            bd = Side(style="thin", color="BBBBBB")
+            thin = Border(left=bd, right=bd, top=bd, bottom=bd)
+            fill_pres = PatternFill("solid", fgColor="D4EDDA")
+            fill_abs = PatternFill("solid", fgColor="F8D7DA")
+            fill_leave = PatternFill("solid", fgColor="FFF3CD")
+            fill_wknd = PatternFill("solid", fgColor="E9ECEF")
+            fill_sum = PatternFill("solid", fgColor="4DA3FF")
+
+            # Title
+            ws.merge_cells("A1:G1")
+            tc = ws.cell(row=1, column=1,
+                         value=f"Attendance Report — {user.username} — {first_day.strftime('%B %Y')}")
+            tc.font = Font(bold=True, size=13, color="FFFFFF")
+            tc.fill = hdr_fill
+            tc.alignment = ctr
+            ws.row_dimensions[1].height = 28
+
+            # Headers
+            cols = ["Date", "Day", "IN Time", "OUT Time", "Hours Worked", "Status", "Leave Type"]
+            wids = [15, 10, 12, 12, 14, 16, 22]
+            for ci, (h, w) in enumerate(zip(cols, wids), 1):
+                cell = ws.cell(row=2, column=ci, value=h)
+                cell.fill = hdr_fill
+                cell.font = hdr_font
+                cell.alignment = ctr
+                cell.border = thin
+                ws.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
+            ws.row_dimensions[2].height = 22
+
+            today_date = localdate()
+            total_secs = present_cnt = absent_cnt = leave_cnt = 0
+            dr = 3
+            curr = first_day
+            while curr <= last_day:
+                ds = str(curr)
+                is_wknd = curr.weekday() >= 5
+                is_fut = curr > today_date
+                att = att_map.get(ds, {})
+                lv = leave_map.get(ds)
+
+                in_t = att.get('start') or '-'
+                out_t = att.get('end') or '-'
+                secs = att.get('seconds', 0)
+                hrs = fmt_sec(secs)
+
+                if att.get('start'):
+                    status_val = 'Present'
+                    rfill = fill_pres
+                    lv_label = ''
+                    present_cnt += 1
+                    total_secs += secs
+                elif lv:
+                    status_val = f"Leave ({lv['status'].capitalize()})"
+                    rfill = fill_leave
+                    lv_label = lv['type_label']
+                    leave_cnt += 1
+                elif is_wknd:
+                    status_val = 'Weekend'
+                    rfill = fill_wknd
+                    lv_label = ''
+                elif is_fut:
+                    status_val = '-'
+                    rfill = None
+                    lv_label = ''
+                else:
+                    status_val = 'Absent'
+                    rfill = fill_abs
+                    lv_label = ''
+                    absent_cnt += 1
+
+                row_data = [
+                    curr.strftime("%d %b %Y"),
+                    curr.strftime("%A"),
+                    in_t, out_t,
+                    hrs if att.get('start') else '-',
+                    status_val, lv_label
+                ]
+                for ci, val in enumerate(row_data, 1):
+                    cell = ws.cell(row=dr, column=ci, value=val)
+                    cell.alignment = ctr
+                    cell.border = thin
+                    if rfill:
+                        cell.fill = rfill
+
+                ws.row_dimensions[dr].height = 18
+                curr += dt_mod.timedelta(days=1)
+                dr += 1
+
+            # Summary
+            sr = dr + 1
+            for label, val in [
+                ("Total Present", present_cnt),
+                ("Total Absent", absent_cnt),
+                ("Total Leaves", leave_cnt),
+                ("Total Working Hours", fmt_sec(total_secs)),
+            ]:
+                ws.cell(row=sr, column=1, value=label).font = Font(bold=True)
+                ws.cell(row=sr, column=2, value=val).font = Font(bold=True)
+                ws.cell(row=sr, column=1).fill = fill_sum
+                ws.cell(row=sr, column=2).fill = fill_sum
+                ws.cell(row=sr, column=1).alignment = ctr
+                ws.cell(row=sr, column=2).alignment = ctr
+                sr += 1
+
+            ws.freeze_panes = "A3"
+            buf = io.BytesIO()
+            wb.save(buf)
+            buf.seek(0)
+
+            filename = f"attendance_{user.username}_{month_str}.xlsx"
+            response = HttpResponse(
+                buf,
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+            response["Content-Disposition"] = f'attachment; filename="{filename}"'
+            return response
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return Response({"error": str(e)}, status=500)

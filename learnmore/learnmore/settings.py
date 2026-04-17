@@ -48,7 +48,8 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "corsheaders",          # pip install django-cors-headers
     "enquiries",
-    'seo_project.apps.SeoProjectConfig'
+    'seo_project.apps.SeoProjectConfig',
+    'celery',
 ]
 
 MIDDLEWARE = [
@@ -123,25 +124,25 @@ WSGI_APPLICATION = 'learnmore.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-#DATABASES = {
-   # 'default': {
-    #    'ENGINE': 'django.db.backends.sqlite3',
-     #   'NAME': BASE_DIR / 'db.sqlite3',
-   # }
-#}
+DATABASES = {
+   'default': {
+       'ENGINE': 'django.db.backends.sqlite3',
+       'NAME': BASE_DIR / 'db.sqlite3',
+   }
+}
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'postgres',
-        'USER': 'postgres',
-        'PASSWORD': 'NammaDB2026#',
-        'HOST': 'database-1.c7422e8i09vb.ap-south-1.rds.amazonaws.com',
-        'PORT': '5432',
-    }
-}
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.postgresql',
+#         'NAME': 'postgres',
+#         'USER': 'postgres',
+#         'PASSWORD': 'NammaDB2026#',
+#         'HOST': 'database-1.c7422e8i09vb.ap-south-1.rds.amazonaws.com',
+#         'PORT': '5432',
+#     }
+# }
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
@@ -183,3 +184,53 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 SERPER_API_KEY = 'f16c15c90a5e7dc19aaf9d365bd6529251ae9faa'
+
+
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = 'altafmansoori04@gmail.com'
+EMAIL_HOST_PASSWORD = 'yjxb gzud wgmo ffgt'
+DEFAULT_FROM_EMAIL = 'Learnmore Technologies <altafmansoori04@gmail.com>'
+
+MYOPERATOR_WHATSAPP_API_KEY = 'B5DVTNfZGlvmPyEC63UcqFTbUlx7Kfd2I6o7a6chfa'
+MYOPERATOR_COMPANY_ID = '69bdaed1f68b538'
+
+
+
+# learnmore/settings.py - Add at the bottom
+
+# ============================================================
+# CELERY CONFIGURATION
+# ============================================================
+# learnmore/settings.py में ये lines ढूंढें और CHANGE करें:
+
+# OLD (wrong):
+CELERY_BROKER_URL = 'redis://localhost:6379/0'
+CELERY_RESULT_BACKEND = 'redis://localhost:6379/0'
+
+# NEW (correct):
+CELERY_BROKER_URL = 'redis://localhost:6380/0'
+CELERY_RESULT_BACKEND = 'redis://localhost:6380/0'
+
+
+
+# learnmore/settings.py - END OF FILE
+
+from celery.schedules import crontab
+
+CELERY_BEAT_SCHEDULE = {
+    'installment-reminders': {
+        'task': 'enquiries.tasks.send_daily_installment_reminders',
+        'schedule': crontab(hour=8, minute=0),
+    },
+    'pending-fee-reminders': {
+        'task': 'enquiries.tasks.send_daily_pending_fee_reminders',
+        'schedule': crontab(hour=9, minute=0),
+    },
+    'all-reminders': {
+        'task': 'enquiries.tasks.send_all_reminders',
+        'schedule': crontab(hour=8, minute=30),
+    },
+}

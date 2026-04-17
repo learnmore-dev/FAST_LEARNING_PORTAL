@@ -1,49 +1,160 @@
 import React from 'react';
-import { Card, Table } from 'react-bootstrap';
+import { Card, Table, Badge } from 'react-bootstrap';
 import { FaCalendarAlt } from 'react-icons/fa';
 
-const MonthlyAttendance = ({ monthlyData, totalHours }) => {
+// ✅ Full leave type labels
+const LEAVE_LABELS = {
+  CL: 'Casual Leave',
+  SL: 'Sick Leave',
+  EL: 'Earned Leave',
+  OH: 'Optional Holiday',
+};
+
+const MonthlyAttendance = ({
+  monthlyData = [],
+  leaveMap = {},
+  totalHours = '0h 00m',
+  ohUsed = 0,
+  ohLimit = 4,
+}) => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const todayStr = now.toLocaleDateString('en-CA');
+
+  const attMap = {};
+  monthlyData.forEach(d => { attMap[d.date] = d; });
+
+  const rows = [];
+  for (let d = daysInMonth; d >= 1; d--) {
+    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const jsDate = new Date(dateStr + 'T00:00:00');
+    const dayName = jsDate.toLocaleDateString('en-US', { weekday: 'short' });
+    // ✅ No isWeekend check — Sat/Sun bhi normal din ki tarah treat hoga
+    const isFuture = dateStr > todayStr;
+    const isToday = dateStr === todayStr;
+
+    const att = attMap[dateStr];
+    const leave = leaveMap[dateStr];
+
+    let status, badgeEl;
+
+    if (att) {
+      status = 'present';
+      badgeEl = <Badge bg="success">Present</Badge>;
+
+    } else if (leave) {
+      // ✅ Leave shown with full label + status
+      status = 'leave';
+      const leaveLabel = LEAVE_LABELS[leave.leave_type] || leave.leave_type || 'Leave';
+      const color = leave.status === 'approved' ? 'warning' : 'secondary';
+      badgeEl = (
+        <Badge bg={color} text="dark">
+          {leaveLabel}
+          {leave.status === 'pending' ? ' (Pending)' : ''}
+          {leave.status === 'rejected' ? ' (Rejected)' : ''}
+        </Badge>
+      );
+
+    } else if (isFuture) {
+      status = 'upcoming';
+      badgeEl = <span className="text-muted small">—</span>;
+
+    } else {
+      status = 'absent';
+      badgeEl = <Badge bg="danger">Absent</Badge>;
+    }
+
+    rows.push({
+      dateStr, dayName, isToday,
+      inTime: att?.start || '—',
+      outTime: att?.end || '—',
+      hours: att?.hours || '—',
+      status, badgeEl,
+    });
+  }
+
+  // ✅ No weekend highlight — only today (info) and absent (danger)
+  const rowBg = (r) => {
+    if (r.isToday) return 'table-info';
+    if (r.status === 'absent') return 'table-danger';
+    return '';
+  };
+
+  const ohLeft = ohLimit - ohUsed;
+
   return (
     <Card className="h-100 shadow-sm">
       <Card.Body>
-        <h5 className="mb-3">
-          <FaCalendarAlt className="text-primary me-2" />
-          Monthly Working Hours
-        </h5>
-        
-        <div className="table-responsive" style={{ maxHeight: '400px', overflowY: 'auto' }}>
-          <Table striped bordered hover className="align-middle text-center">
+        <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <h5 className="mb-0">
+            <FaCalendarAlt className="text-primary me-2" />
+            Monthly Attendance
+          </h5>
+          <div>
+            <Badge bg={ohLeft > 0 ? 'info' : 'danger'} className="me-2">
+              Optional Holidays: {ohUsed}/{ohLimit} used
+            </Badge>
+            {ohLeft > 0
+              ? <small className="text-muted">{ohLeft} remaining</small>
+              : <small className="text-danger fw-semibold">Limit reached</small>}
+          </div>
+        </div>
+
+        <div className="table-responsive" style={{ maxHeight: '420px', overflowY: 'auto' }}>
+          <Table bordered hover className="align-middle text-center mb-0" size="sm">
             <thead className="table-dark sticky-top">
               <tr>
                 <th>Date</th>
-                <th>Start Time</th>
-                <th>End Time</th>
-                <th>Hours Worked</th>
+                <th>Day</th>
+                <th>IN</th>
+                <th>OUT</th>
+                <th>Hours</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {monthlyData.length === 0 ? (
+              {rows.length === 0 ? (
                 <tr>
-                  <td colSpan="4" className="text-muted text-center">
-                    No attendance data for this month
-                  </td>
+                  <td colSpan={6} className="text-muted py-4">No data available</td>
                 </tr>
               ) : (
-                monthlyData.map((day, index) => (
-                  <tr key={index}>
-                    <td>{new Date(day.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                    <td>{day.start || '-'}</td>
-                    <td>{day.end || '-'}</td>
-                    <td className="fw-semibold text-success">{day.hours}</td>
+                rows.map((row) => (
+                  <tr key={row.dateStr} className={rowBg(row)}>
+                    <td className={row.isToday ? 'fw-bold' : ''}>
+                      {new Date(row.dateStr + 'T00:00:00').toLocaleDateString('en-US', {
+                        month: 'short', day: 'numeric',
+                      })}
+                      {row.isToday && (
+                        <Badge bg="primary" className="ms-1" style={{ fontSize: '0.6rem' }}>
+                          Today
+                        </Badge>
+                      )}
+                    </td>
+                    <td>{row.dayName}</td>
+                    <td className="text-success">{row.inTime}</td>
+                    <td className="text-danger">{row.outTime}</td>
+                    <td className="fw-semibold">{row.hours}</td>
+                    <td>{row.badgeEl}</td>
                   </tr>
                 ))
               )}
             </tbody>
           </Table>
         </div>
-        
-        <div className="text-end fw-bold mt-2">
-          Total Hours: {totalHours}
+
+        {/* Legend + Total */}
+        <div className="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-1">
+          <div className="d-flex gap-1 flex-wrap">
+            <Badge bg="success">Present</Badge>
+            <Badge bg="danger">Absent</Badge>
+            <Badge bg="warning" text="dark">Leave (Approved)</Badge>
+            <Badge bg="secondary">Leave (Pending/Rejected)</Badge>
+          </div>
+          <span className="fw-bold">
+            Total: <span className="text-primary">{totalHours}</span>
+          </span>
         </div>
       </Card.Body>
     </Card>

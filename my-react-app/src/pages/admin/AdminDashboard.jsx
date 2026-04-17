@@ -9,9 +9,18 @@ import {
 } from 'react-icons/fa';
 import {
   getUsers, getTrainers, getCallLogs, getEnquiries,
-  getStudents, getAllLeaves, updateLeaveStatus, getAdminAttendance
+  getStudents, getAllLeaves, updateLeaveStatus, getAdminAttendance,
+  exportAttendanceExcel
 } from '../../services/api';
 import { toast } from 'react-toastify';
+
+// ✅ Leave type labels
+const LEAVE_LABELS = {
+  CL: 'Casual Leave',
+  SL: 'Sick Leave',
+  EL: 'Earned Leave',
+  OH: 'Optional Holiday',
+};
 
 const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -21,6 +30,7 @@ const AdminDashboard = () => {
   const [leaves, setLeaves] = useState([]);
   const [remarks, setRemarks] = useState({});
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   // Attendance states
   const [users, setUsers] = useState([]);
@@ -29,10 +39,10 @@ const AdminDashboard = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [attendance, setAttendance] = useState([]);
+  const [attendanceRows, setAttendanceRows] = useState([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
 
-  // ===== Stats + Leaves fetch =====
+  // ===== Stats + Users =====
   useEffect(() => {
     const fetchAll = async () => {
       try {
@@ -60,31 +70,101 @@ const AdminDashboard = () => {
     fetchAll();
   }, []);
 
-  // ===== Attendance fetch =====
+  // ===== Build full month calendar with attendance + leave =====
   useEffect(() => {
     if (!selectedUser) return;
     setAttendanceLoading(true);
-    getAdminAttendance({ user_id: selectedUser, month: selectedMonth })
-      .then(res => {
-        const raw = res.data;
-        const grouped = {};
-        raw.forEach(entry => {
-          const date = new Date(entry.created_at).toLocaleDateString('en-CA');
-          if (!grouped[date]) grouped[date] = { date, in: null, out: null };
-          if (entry.action === 'IN') grouped[date].in = entry.created_at;
-          if (entry.action === 'OUT') grouped[date].out = entry.created_at;
+
+    const [year, month] = selectedMonth.split('-').map(Number);
+    const firstDay = new Date(year, month - 1, 1);
+    const lastDay = new Date(year, month, 0);
+    const allDays = [];
+    for (let d = new Date(firstDay); d <= lastDay; d.setDate(d.getDate() + 1)) {
+      allDays.push(new Date(d));
+    }
+
+    Promise.all([
+      getAdminAttendance({ user_id: selectedUser, month: selectedMonth }),
+      getAllLeaves()
+    ])
+      .then(([attRes, leavesRes]) => {
+        const attendanceRecords = attRes.data.results || [];
+        const allLeaves = leavesRes.data.results || leavesRes.data || [];
+
+        // Map attendance: date -> { in, out }
+        const attMap = {};
+        attendanceRecords.forEach(rec => {
+          const date = new Date(rec.created_at).toLocaleDateString('en-CA');
+          if (!attMap[date]) attMap[date] = { in: null, out: null };
+          if (rec.action === 'IN') attMap[date].in = rec.created_at;
+          if (rec.action === 'OUT') attMap[date].out = rec.created_at;
         });
-        const rows = Object.values(grouped).map(day => {
+
+        // ✅ Map leaves for selected user only (filter by user_id)
+        const leaveMap = {};
+        allLeaves
+          .filter(leave => String(leave.user_id) === String(selectedUser))
+          .forEach(leave => {
+            const from = new Date(leave.from_date);
+            const to = new Date(leave.to_date);
+            for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+              const dateStr = d.toLocaleDateString('en-CA');
+              leaveMap[dateStr] = {
+                type: leave.leave_type,
+                status: leave.status,
+              };
+            }
+          });
+
+        // Build rows for each day — NO weekend skip, all days treated equally
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const rows = allDays.map(day => {
+          const dateStr = day.toLocaleDateString('en-CA');
+          const att = attMap[dateStr];
+          const leave = leaveMap[dateStr];
+          const dayOnly = new Date(day);
+          dayOnly.setHours(0, 0, 0, 0);
+          const isFuture = dayOnly > today;
+
+          let status = '';
           let hours = '-';
-          if (day.in && day.out) {
-            const diff = (new Date(day.out) - new Date(day.in)) / 1000 / 60 / 60;
+          let inTime = null, outTime = null;
+
+          if (att?.in && att?.out) {
+            inTime = att.in;
+            outTime = att.out;
+            const diff = (new Date(outTime) - new Date(inTime)) / 1000 / 60 / 60;
             hours = `${Math.floor(diff)}h ${Math.round((diff % 1) * 60)}m`;
+            status = 'present';
+          } else if (leave) {
+            status = `leave_${leave.status}`;
+          } else if (isFuture) {
+            status = 'future';
+          } else {
+            // ✅ Weekends bhi absent hi dikhenge — no special case
+            status = 'absent';
           }
-          return { ...day, hours };
-        }).sort((a, b) => new Date(b.date) - new Date(a.date));
-        setAttendance(rows);
+
+          return {
+            date: dateStr,
+            dayName: day.toLocaleDateString('en-US', { weekday: 'short' }),
+            inTime,
+            outTime,
+            hours,
+            status,
+            leaveType: leave?.type,
+            leaveStatus: leave?.status,
+          };
+        });
+
+        setAttendanceRows(rows);
       })
-      .catch(console.error)
+      .catch(err => {
+        console.error(err);
+        toast.error('Failed to load attendance');
+      })
       .finally(() => setAttendanceLoading(false));
   }, [selectedUser, selectedMonth]);
 
@@ -111,9 +191,39 @@ const AdminDashboard = () => {
     ? new Date(dt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
     : '-';
 
-  const totalMinutes = attendance.reduce((acc, day) => {
-    if (day.in && day.out) {
-      return acc + (new Date(day.out) - new Date(day.in)) / 1000 / 60;
+  // ✅ Fixed: use selectedUser and selectedMonth (not undefined user_id / month)
+  const handleExcelExport = async () => {
+    if (!selectedUser) return toast.warn('Pehle employee select karo');
+    setExporting(true);
+    try {
+      const res = await exportAttendanceExcel({
+        user_id: selectedUser,
+        month: selectedMonth,
+      });
+
+      const blob = new Blob([res.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `attendance_${selectedMonth}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success('Export successful');
+    } catch (err) {
+      console.error(err);
+      toast.error('Excel export failed');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const totalMinutes = attendanceRows.reduce((acc, row) => {
+    if (row.status === 'present' && row.inTime && row.outTime) {
+      return acc + (new Date(row.outTime) - new Date(row.inTime)) / 1000 / 60;
     }
     return acc;
   }, 0);
@@ -137,7 +247,6 @@ const AdminDashboard = () => {
     <>
       <h2 className="mb-4">Admin Dashboard</h2>
 
-      {/* ===== Stats Cards ===== */}
       <Row xs={1} md={2} lg={3} className="g-4 mb-4">
         {statCards.map((card) => (
           <Col key={card.title}>
@@ -154,7 +263,6 @@ const AdminDashboard = () => {
         ))}
       </Row>
 
-      {/* ===== Tabs ===== */}
       <Nav variant="tabs" className="mb-3" activeKey={activeTab} onSelect={setActiveTab}>
         <Nav.Item>
           <Nav.Link eventKey="dashboard">
@@ -168,7 +276,7 @@ const AdminDashboard = () => {
         </Nav.Item>
       </Nav>
 
-      {/* ===== Leave Requests Tab ===== */}
+      {/* Leave Requests Tab */}
       {activeTab === 'dashboard' && (
         <Card className="shadow-sm">
           <Card.Body>
@@ -195,7 +303,8 @@ const AdminDashboard = () => {
                     {leaves.map((leave) => (
                       <tr key={leave.id}>
                         <td>{leave.username}</td>
-                        <td>{leave.leave_type}</td>
+                        {/* ✅ Show full leave type label */}
+                        <td>{LEAVE_LABELS[leave.leave_type] || leave.leave_type}</td>
                         <td>{leave.from_date}</td>
                         <td>{leave.to_date}</td>
                         <td>{leave.duration}</td>
@@ -215,16 +324,8 @@ const AdminDashboard = () => {
                         <td>
                           {leave.status === 'pending' ? (
                             <div className="d-flex gap-1">
-                              <Button
-                                size="sm"
-                                variant="success"
-                                onClick={() => handleLeaveAction(leave.id, 'approved')}
-                              >✓</Button>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                onClick={() => handleLeaveAction(leave.id, 'rejected')}
-                              >✗</Button>
+                              <Button size="sm" variant="success" onClick={() => handleLeaveAction(leave.id, 'approved')}>✓</Button>
+                              <Button size="sm" variant="danger" onClick={() => handleLeaveAction(leave.id, 'rejected')}>✗</Button>
                             </div>
                           ) : (
                             <span className="text-muted small">Done</span>
@@ -240,18 +341,20 @@ const AdminDashboard = () => {
         </Card>
       )}
 
-      {/* ===== Attendance Tab ===== */}
+      {/* Attendance Tab */}
       {activeTab === 'attendance' && (
         <Card className="shadow-sm">
           <Card.Body>
-            <h5 className="mb-3">User Monthly Attendance</h5>
+            <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+              <h5 className="mb-0">User Monthly Attendance</h5>
+              <Button variant="success" size="sm" disabled={!selectedUser || exporting} onClick={handleExcelExport}>
+                {exporting ? '⏳ Exporting...' : '⬇️ Export Excel'}
+              </Button>
+            </div>
 
             <Row className="mb-3 g-2">
               <Col md={5}>
-                <Form.Select
-                  value={selectedUser}
-                  onChange={e => setSelectedUser(e.target.value)}
-                >
+                <Form.Select value={selectedUser} onChange={e => setSelectedUser(e.target.value)}>
                   <option value="">-- Select Employee --</option>
                   {users.map(u => (
                     <option key={u.id} value={u.id}>{u.username}</option>
@@ -259,11 +362,7 @@ const AdminDashboard = () => {
                 </Form.Select>
               </Col>
               <Col md={4}>
-                <Form.Control
-                  type="month"
-                  value={selectedMonth}
-                  onChange={e => setSelectedMonth(e.target.value)}
-                />
+                <Form.Control type="month" value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} />
               </Col>
             </Row>
 
@@ -273,53 +372,79 @@ const AdminDashboard = () => {
               <div className="text-center py-4"><Spinner animation="border" /></div>
             ) : (
               <>
-                <div className="table-responsive" style={{ maxHeight: '400px', overflowY: 'auto' }}>
-                  <Table striped bordered hover className="align-middle text-center">
+                <div className="table-responsive" style={{ maxHeight: '420px', overflowY: 'auto' }}>
+                  <Table bordered hover className="align-middle text-center" size="sm">
                     <thead className="table-dark sticky-top">
                       <tr>
                         <th>Date</th>
+                        <th>Day</th>
                         <th>IN Time</th>
                         <th>OUT Time</th>
-                        <th>Hours Worked</th>
+                        <th>Hours</th>
                         <th>Status</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {attendance.length === 0 ? (
-                        <tr>
-                          <td colSpan="5" className="text-muted">
-                            Is mahine koi attendance nahi mili.
-                          </td>
-                        </tr>
-                      ) : (
-                        attendance.map((day, i) => (
-                          <tr key={i}>
+                      {attendanceRows.map((row, idx) => {
+                        let badgeEl;
+
+                        if (row.status === 'present') {
+                          badgeEl = <Badge bg="success">Present</Badge>;
+
+                        } else if (row.status.startsWith('leave')) {
+                          // ✅ Show leave type label + status
+                          const leaveLabel = LEAVE_LABELS[row.leaveType] || row.leaveType || 'Leave';
+                          const leaveStatus = row.leaveStatus;
+                          badgeEl = (
+                            <Badge
+                              bg={leaveStatus === 'approved' ? 'warning' : 'secondary'}
+                              text="dark"
+                            >
+                              {leaveLabel}
+                              {leaveStatus !== 'approved' ? ` (${leaveStatus})` : ''}
+                            </Badge>
+                          );
+
+                        } else if (row.status === 'future') {
+                          badgeEl = <span className="text-muted small">—</span>;
+
+                        } else {
+                          badgeEl = <Badge bg="danger">Absent</Badge>;
+                        }
+
+                        return (
+                          <tr key={idx}>
                             <td>
-                              {new Date(day.date).toLocaleDateString('en-US', {
+                              {new Date(row.date).toLocaleDateString('en-US', {
                                 month: 'short', day: 'numeric', year: 'numeric'
                               })}
                             </td>
-                            <td className="text-success">{formatTime(day.in)}</td>
-                            <td className="text-danger">{formatTime(day.out)}</td>
-                            <td className="fw-semibold">{day.hours}</td>
-                            <td>
-                              {day.in && day.out
-                                ? <Badge bg="success">Complete</Badge>
-                                : day.in
-                                ? <Badge bg="warning" text="dark">Only IN</Badge>
-                                : <Badge bg="secondary">Absent</Badge>}
-                            </td>
+                            <td>{row.dayName}</td>
+                            <td className="text-success">{formatTime(row.inTime)}</td>
+                            <td className="text-danger">{formatTime(row.outTime)}</td>
+                            <td className="fw-semibold">{row.hours}</td>
+                            <td>{badgeEl}</td>
                           </tr>
-                        ))
-                      )}
+                        );
+                      })}
                     </tbody>
                   </Table>
                 </div>
-                {attendance.length > 0 && (
-                  <div className="text-end fw-bold mt-2">
-                    Total Hours: <span className="text-primary">{totalHours}</span>
+
+                {/* Legend + Total */}
+                <div className="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-1">
+                  <div className="d-flex gap-1 flex-wrap">
+                    <Badge bg="success">Present</Badge>
+                    <Badge bg="danger">Absent</Badge>
+                    <Badge bg="warning" text="dark">Leave (Approved)</Badge>
+                    <Badge bg="secondary">Leave (Pending/Rejected)</Badge>
                   </div>
-                )}
+                  {attendanceRows.some(r => r.status === 'present') && (
+                    <span className="fw-bold">
+                      Total Hours: <span className="text-primary">{totalHours}</span>
+                    </span>
+                  )}
+                </div>
               </>
             )}
           </Card.Body>

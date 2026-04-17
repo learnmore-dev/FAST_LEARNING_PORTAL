@@ -1,9 +1,13 @@
 from django.urls import path
 from . import views
 from .views import MyOperatorWebhookView
+from .views import StudentInstallmentView, SendInstallmentRemindersView
+from .views import AdminAttendanceExcelView
 
 
 urlpatterns = [
+    path('students/<int:student_id>/installments/', StudentInstallmentView.as_view(), name='student-installments'),
+    path('installments/send-reminders/', SendInstallmentRemindersView.as_view(), name='send-installment-reminders'),
     # Auth
     path("me/", views.MeView.as_view(), name="me"),
 
@@ -60,5 +64,6 @@ urlpatterns = [
     path("dashboard/alerts/", views.DashboardAlertsView.as_view(), name="dashboard_alerts"),
 
     # WhatsApp Send
-    path("whatsapp/send/", views.WhatsAppSendView.as_view(), name="whatsapp_send"),
+    #path('whatsapp-webhook/', WhatsAppWebhookView.as_view(), name='whatsapp-webhook'),
+    path('attendance/export-excel/', AdminAttendanceExcelView.as_view(), name='admin-attendance-excel'),
 ]

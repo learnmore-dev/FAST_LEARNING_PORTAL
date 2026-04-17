@@ -3,7 +3,8 @@ from django.contrib.auth.models import User, Group
 from .models import (
     Enquiry, EnquiryComment, CallLog, Attendance,
     Student, StudentPayment, Trainer,
-    StudentTrainerAssignment, TrainerPayment, Leave
+    StudentTrainerAssignment, TrainerPayment, Leave,
+    StudentInstallment   # ✅ NEW
 )
 
 
@@ -21,7 +22,6 @@ class GroupSerializer(serializers.ModelSerializer):
 
 
 # ================= CREATE USER =================
-# Only one CreateUserSerializer (the one with role)
 class CreateUserSerializer(serializers.Serializer):
     username = serializers.CharField()
     password1 = serializers.CharField(write_only=True)
@@ -48,7 +48,6 @@ class CreateUserSerializer(serializers.Serializer):
         password = validated_data.pop("password1")
         role = validated_data.pop("role", "intern")
 
-        # Map role → is_staff / is_superuser
         is_superuser = role == "admin"
         is_staff = role in ("admin", "manager")
 
@@ -103,18 +102,18 @@ class AttendanceSerializer(serializers.ModelSerializer):
 
 # ================= CALL LOG =================
 class CallLogSerializer(serializers.ModelSerializer):
-    # ✅ Duration formatted as "Xm Ys"
     duration_formatted = serializers.CharField(read_only=True)
 
     class Meta:
         model = CallLog
         fields = [
-            "id", "phone_id", "caller_number", "caller_name",   # <-- added caller_name
+            "id", "phone_id", "caller_number", "caller_name",
             "call_date", "call_time", "receiver_number",
             "call_type", "duration", "recording_url",
             "start_time", "end_time", "created_at", "duration_formatted"
         ]
         read_only_fields = ["id", "created_at"]
+
 
 # ================= STUDENT PAYMENT =================
 class StudentPaymentSerializer(serializers.ModelSerializer):
@@ -163,13 +162,33 @@ class TrainerSerializer(serializers.ModelSerializer):
         read_only_fields = ["id"]
 
 
+# ================= STUDENT INSTALLMENT ✅ NEW =================
+class StudentInstallmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StudentInstallment
+        fields = [
+            "id", "student", "installment_number", "amount",
+            "due_date", "paid_date", "status", "reminder_sent", "created_at"
+        ]
+        read_only_fields = ["id", "created_at", "reminder_sent"]
+
+
 # ================= STUDENT =================
 class StudentSerializer(serializers.ModelSerializer):
+    # ✅ Existing read-only fields
     paid_fee = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     pending_fee = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    email = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
     payments = StudentPaymentSerializer(many=True, read_only=True)
     trainer_assignments = StudentTrainerAssignmentSerializer(many=True, read_only=True)
     trainer_name = serializers.CharField(source="trainer.name", read_only=True)
+    installments = StudentInstallmentSerializer(many=True, read_only=True)
+
+    # ✅ NEW (frontend input fields)
+    paid_fee_input = serializers.DecimalField(max_digits=10, decimal_places=2, write_only=True, required=False)
+    payment_plan = serializers.CharField(write_only=True, required=False)
+    installments_input = serializers.ListField(write_only=True, required=False)
 
     class Meta:
         model = Student
@@ -178,14 +197,55 @@ class StudentSerializer(serializers.ModelSerializer):
             "branch", "course", "payment_mode", "training_mode",
             "total_fee", "paid_fee", "pending_fee",
             "joining_date", "created_at", "active", "payments",
-            "trainer", "trainer_name", "course_status", "trainer_assignments"
+            "trainer", "trainer_name", "course_status", "trainer_assignments",
+            "installments",
+
+            # ✅ new input fields
+            "paid_fee_input", "payment_plan", "installments_input"
         ]
+
         read_only_fields = [
             "id", "student_id", "paid_fee", "pending_fee",
-            "created_at", "payments", "trainer_name"
+            "created_at", "payments", "trainer_name", "installments"
         ]
 
+    # ✅ VALIDATION
+    def validate(self, data):
+        total_fee = data.get('total_fee', 0)
+        paid_fee = data.get('paid_fee_input', 0)
 
+        if paid_fee and paid_fee > total_fee:
+            raise serializers.ValidationError("Paid fee cannot be greater than total fee")
+
+        return data
+
+    # ✅ CREATE LOGIC (MAIN MAGIC)
+    def create(self, validated_data):
+        installments_data = validated_data.pop('installments_input', [])
+        paid_fee = validated_data.pop('paid_fee_input', 0)
+        validated_data.pop('payment_plan', None)  # optional
+
+        # ✅ Create student
+        student = Student.objects.create(**validated_data)
+
+        # ✅ Create first payment
+        if paid_fee and float(paid_fee) > 0:
+            StudentPayment.objects.create(
+                student=student,
+                amount=paid_fee,
+                payment_mode=validated_data.get('payment_mode', 'Cash')
+            )
+
+        # ✅ Create installments
+        for inst in installments_data:
+            StudentInstallment.objects.create(
+                student=student,
+                installment_number=inst.get('installment_number'),
+                amount=inst.get('amount'),
+                due_date=inst.get('due_date')
+            )
+
+        return student
 # ================= LEAVE =================
 class LeaveSerializer(serializers.ModelSerializer):
     username = serializers.CharField(source="user.username", read_only=True)

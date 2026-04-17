@@ -3,6 +3,7 @@ from django.contrib.auth.models import User
 from django.utils.timezone import now
 from decimal import Decimal
 from django.db.models import Sum
+from django.utils import timezone
 
 
 # ================= ENQUIRY =================
@@ -57,7 +58,8 @@ class Attendance(models.Model):
     )
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     action = models.CharField(max_length=3, choices=ACTIONS)
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(default=timezone.now)   # allows manual override
+
 
     def __str__(self):
         return f"{self.user.username} - {self.action}"
@@ -266,6 +268,7 @@ class Leave(models.Model):
         ('CL', 'Casual Leave'),
         ('SL', 'Sick Leave'),
         ('EL', 'Earned Leave'),
+        ('OH', 'Optional Holiday'),
     ]
     DURATION_CHOICES = [
         ('FULL', 'Full Day'),
@@ -284,3 +287,32 @@ class Leave(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.leave_type} - {self.from_date} to {self.to_date} - {self.status}"
+
+
+
+# ================= STUDENT INSTALLMENT =================
+class StudentInstallment(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('paid', 'Paid'),
+        ('overdue', 'Overdue'),
+    ]
+
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        related_name='installments'
+    )
+    installment_number = models.PositiveIntegerField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    due_date = models.DateField()
+    paid_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    reminder_sent = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['installment_number']
+
+    def __str__(self):
+        return f"{self.student.name} - Installment {self.installment_number} (₹{self.amount})"
