@@ -369,10 +369,10 @@ class AdminAttendanceView(APIView):
                 date_key = str(current)
                 if leave.user_id in user_daily and date_key in user_daily[leave.user_id]:
                     entry = user_daily[leave.user_id][date_key]
-                    entry["is_leave"] = True
-                    entry["leave_type"] = leave.leave_type
-                    entry["leave_status"] = leave.status
                     if not entry["start"]:
+                        entry["is_leave"] = True
+                        entry["leave_type"] = leave.leave_type
+                        entry["leave_status"] = leave.status
                         entry["hours"] = "-"
                 current += timedelta(days=1)
 
@@ -2128,7 +2128,6 @@ class AdminAttendanceExcelView(APIView):
             fill_pres = PatternFill("solid", fgColor="D4EDDA")
             fill_abs = PatternFill("solid", fgColor="F8D7DA")
             fill_leave = PatternFill("solid", fgColor="FFF3CD")
-            fill_wknd = PatternFill("solid", fgColor="E9ECEF")
             fill_sum = PatternFill("solid", fgColor="4DA3FF")
 
             # Title
@@ -2158,7 +2157,6 @@ class AdminAttendanceExcelView(APIView):
             curr = first_day
             while curr <= last_day:
                 ds = str(curr)
-                is_wknd = curr.weekday() >= 5
                 is_fut = curr > today_date
                 att = att_map.get(ds, {})
                 lv = leave_map.get(ds)
@@ -2179,10 +2177,6 @@ class AdminAttendanceExcelView(APIView):
                     rfill = fill_leave
                     lv_label = lv['type_label']
                     leave_cnt += 1
-                elif is_wknd:
-                    status_val = 'Weekend'
-                    rfill = fill_wknd
-                    lv_label = ''
                 elif is_fut:
                     status_val = '-'
                     rfill = None
