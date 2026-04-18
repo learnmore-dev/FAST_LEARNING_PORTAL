@@ -10,7 +10,7 @@ class Command(BaseCommand):
     help = 'Generate dummy attendance and leave for April 2026 (with weekends)'
 
     def handle(self, *args, **options):
-        YEAR, MONTH = 2026, 4  # ✅ Current month
+        YEAR, MONTH = 2026, 4  # Current month
         USERS = ['raj.sharma', 'priya.verma', 'amit.kumar', 'neha.gupta']
 
         # ── Users banao ──────────────────────────────────────────
@@ -19,7 +19,7 @@ class Command(BaseCommand):
             user.set_password('test123')
             user.save()
             status = 'created' if created else 'already exists'
-            self.stdout.write(self.style.SUCCESS(f'✅ {uname} ({status})'))
+            self.stdout.write(self.style.SUCCESS(f'[OK] {uname} ({status})'))
 
         # ── Purana data clear karo ───────────────────────────────
         att_deleted = Attendance.objects.filter(
@@ -29,7 +29,7 @@ class Command(BaseCommand):
             from_date__year=YEAR, from_date__month=MONTH
         ).delete()
         self.stdout.write(
-            f'🗑️  Cleared {att_deleted[0]} attendance, {leave_deleted[0]} leaves\n'
+            f'[DELETE] Cleared {att_deleted[0]} attendance, {leave_deleted[0]} leaves\n'
         )
 
         first_day = datetime.date(YEAR, MONTH, 1)
@@ -43,7 +43,7 @@ class Command(BaseCommand):
             for day_offset in range((last_day - first_day).days + 1):
                 current_date = first_day + datetime.timedelta(days=day_offset)
 
-                # ✅ Weekend skip NAHI — sabhi din attendance lagegi
+                # Weekend skip NAHI — sabhi din attendance lagegi
                 # (purani line hatai: if current_date.weekday() >= 5: continue)
 
                 r = random.random()
@@ -74,7 +74,7 @@ class Command(BaseCommand):
                     Attendance.objects.create(user=user, action='OUT', created_at=out_time)
                     self.stdout.write(
                         f'  {current_date} ({current_date.strftime("%a")}): '
-                        f'Present | IN {in_h:02d}:{in_m:02d} → OUT {out_h:02d}:{out_m:02d}'
+                        f'Present | IN {in_h:02d}:{in_m:02d} -> OUT {out_h:02d}:{out_m:02d}'
                     )
 
                 elif r < 0.85:
@@ -86,7 +86,7 @@ class Command(BaseCommand):
                         leave_type=lt,
                         from_date=current_date,
                         to_date=current_date,
-                        duration='full',
+                        duration='FULL',
                         reason='Auto generated leave',
                         status=st,
                     )
@@ -107,7 +107,7 @@ class Command(BaseCommand):
 
         self.stdout.write('\n' + '='*50)
         self.stdout.write(self.style.SUCCESS(
-            f'✅ DONE!\n'
+            f'[DONE]\n'
             f'   Attendance records : {att_count}\n'
             f'   Leave records      : {leave_count}\n'
             f'   Users              : {", ".join(USERS)}\n'

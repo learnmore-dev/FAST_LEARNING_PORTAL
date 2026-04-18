@@ -220,14 +220,15 @@ class StudentSerializer(serializers.ModelSerializer):
         return data
 
     # ✅ CREATE LOGIC (MAIN MAGIC)
+    
+
     def create(self, validated_data):
-        installments_data = validated_data.pop('installments_input', [])
-        paid_fee = validated_data.pop('paid_fee_input', 0)
-        validated_data.pop('payment_plan', None)  # optional
-
-        # ✅ Create student
+        validated_data.pop('installments_input', [])
+        validated_data.pop('paid_fee_input', 0)
+        validated_data.pop('payment_plan', None)
+    
         student = Student.objects.create(**validated_data)
-
+        return student
         # ✅ Create first payment
         if paid_fee and float(paid_fee) > 0:
             StudentPayment.objects.create(
@@ -256,4 +257,4 @@ class LeaveSerializer(serializers.ModelSerializer):
             "id", "user", "username", "leave_type", "from_date", "to_date",
             "duration", "reason", "status", "admin_remark", "created_at"
         ]
-        read_only_fields = ["id", "user", "username", "created_at"]
+        read_only_fields = ["id", "user", "username", "created_at", "status", "admin_remark"]

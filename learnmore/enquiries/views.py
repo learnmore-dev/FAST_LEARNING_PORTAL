@@ -262,19 +262,33 @@ class AdminAttendanceView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get(self, request):
+        from collections import defaultdict
+        from datetime import timedelta
+
         qs = Attendance.objects.all().order_by("-created_at")
 
         # Filters
-        user_id  = request.query_params.get("user_id")
-        month    = request.query_params.get("month")     # format: 2025-04
-        date     = request.query_params.get("date")      # format: 2025-04-04
+        user_id = request.query_params.get("user_id")
+        month = request.query_params.get("month")     # format: 2025-04
+        date = request.query_params.get("date")       # format: 2025-04-04
+
+        range_start = None
+        range_end = None
 
         if user_id:
             qs = qs.filter(user_id=user_id)
         if month:
-            year, m = month.split("-")
+            year, m = map(int, month.split("-"))
+            range_start = dt_mod.date(year, m, 1)
+            if m == 12:
+                range_end = dt_mod.date(year + 1, 1, 1) - dt_mod.timedelta(days=1)
+            else:
+                range_end = dt_mod.date(year, m + 1, 1) - dt_mod.timedelta(days=1)
             qs = qs.filter(created_at__year=year, created_at__month=m)
         if date:
+            exact_date = dt_mod.datetime.strptime(date, "%Y-%m-%d").date()
+            range_start = exact_date
+            range_end = exact_date
             qs = qs.filter(created_at__date=date)
 
         def fmt(seconds):
@@ -282,21 +296,59 @@ class AdminAttendanceView(APIView):
             m = int((seconds % 3600) // 60)
             return f"{h}h {m:02d}m"
 
-        # Per-user daily summary bhi bhejna
-        from collections import defaultdict
-        user_daily = defaultdict(lambda: defaultdict(lambda: {
-            "date": "", "start": None, "end": None,
-            "hours_seconds": 0, "hours": "0h 00m"
-        }))
-        last_in = {}
+        if not range_start or not range_end:
+            today = localdate()
+            range_start = today.replace(day=1)
+            if today.month == 12:
+                range_end = dt_mod.date(today.year + 1, 1, 1) - dt_mod.timedelta(days=1)
+            else:
+                range_end = dt_mod.date(today.year, today.month + 1, 1) - dt_mod.timedelta(days=1)
+
+        users_qs = User.objects.all().order_by("id")
+        if user_id:
+            users_qs = users_qs.filter(id=user_id)
+
+        leaves_qs = Leave.objects.exclude(status='rejected')
+        if user_id:
+            leaves_qs = leaves_qs.filter(user_id=user_id)
+        leaves_qs = leaves_qs.filter(
+            from_date__lte=range_end,
+            to_date__gte=range_start,
+        )
+
+        # Per-user daily summary with ALL dates in range
+        user_daily = defaultdict(dict)
         total_seconds_per_user = defaultdict(int)
 
+        all_dates = []
+        current_date = range_start
+        while current_date <= range_end:
+            all_dates.append(current_date)
+            current_date += timedelta(days=1)
+
+        for user in users_qs:
+            for day in all_dates:
+                date_key = str(day)
+                user_daily[user.id][date_key] = {
+                    "date": date_key,
+                    "start": None,
+                    "end": None,
+                    "hours_seconds": 0,
+                    "hours": "-",
+                    "is_leave": False,
+                    "leave_type": "",
+                    "leave_status": "",
+                }
+
+        last_in = {}
         for log in qs.order_by("created_at"):
             local_created = localtime(log.created_at)
             uid = log.user_id
             date_key = str(local_created.date())
+            if uid not in user_daily or date_key not in user_daily[uid]:
+                continue
+
             entry = user_daily[uid][date_key]
-            entry["date"] = date_key
 
             if log.action == "IN":
                 last_in[uid] = local_created
@@ -310,10 +362,22 @@ class AdminAttendanceView(APIView):
                 entry["hours"] = fmt(entry["hours_seconds"])
                 last_in[uid] = None
 
+        for leave in leaves_qs:
+            current = max(leave.from_date, range_start)
+            leave_end = min(leave.to_date, range_end)
+            while current <= leave_end:
+                date_key = str(current)
+                if leave.user_id in user_daily and date_key in user_daily[leave.user_id]:
+                    entry = user_daily[leave.user_id][date_key]
+                    entry["is_leave"] = True
+                    entry["leave_type"] = leave.leave_type
+                    entry["leave_status"] = leave.status
+                    if not entry["start"]:
+                        entry["hours"] = "-"
+                current += timedelta(days=1)
+
         # All users list (for dropdown in frontend)
-        all_users = list(
-            User.objects.all().values("id", "username", "email")
-        )
+        all_users = list(User.objects.all().values("id", "username", "email"))
 
         return Response({
             "results":              AttendanceSerializer(qs, many=True).data,
@@ -685,51 +749,189 @@ class TrainerDetailView(APIView):
 # ============================================================
 # LEAVE
 # ============================================================
+# PASTE THIS IN views.py — Replace / update LeaveApplyView
+# AND add LeaveBalanceView at the bottom
+# ============================================================
+ 
+# Add these to your MANDATORY_DATES constant (top of file or in the class)
+MANDATORY_HOLIDAY_DATES_2026 = [
+    '2026-01-26',  # Republic Day
+    '2026-05-01',  # Labour Day
+    '2026-08-15',  # Independence Day
+    '2026-10-02',  # Gandhi Jayanti
+    '2026-11-01',  # Karnataka Rajyotsava
+]
+ 
+# Add 'WEEKOFF' and 'MH' to Leave model choices in models.py:
+# LEAVE_TYPE_CHOICES = [
+#     ('CL', 'Casual Leave'),
+#     ('SL', 'Sick Leave'),
+#     ('EL', 'Earned Leave'),
+#     ('OH', 'Optional Holiday'),
+#     ('MH', 'Mandatory Holiday'),      ← ADD
+#     ('WEEKOFF', 'Week Off'),          ← ADD
+# ]
+ 
+ 
+# ─────────────────────────────────────────────────────────────
+# UPDATED LeaveApplyView
+# ─────────────────────────────────────────────────────────────
 class LeaveApplyView(APIView):
     permission_classes = [IsAuthenticated]
-
+ 
     def get(self, request):
-        is_admin = request.user.is_superuser or request.user.is_staff
-        show_all = request.GET.get('all') == 'true'
+        is_admin  = request.user.is_superuser or request.user.is_staff
+        show_all  = request.GET.get('all') == 'true'
         if is_admin and show_all:
             leaves = Leave.objects.all().order_by('-created_at')
         else:
             leaves = Leave.objects.filter(user=request.user).order_by('-created_at')
         return Response(LeaveSerializer(leaves, many=True).data)
-
+ 
     def post(self, request):
         serializer = LeaveSerializer(data=request.data)
-        if serializer.is_valid():
-            leave_type = serializer.validated_data.get('leave_type')
-            from_date = serializer.validated_data.get('from_date')
-            auto_converted = False
-
-            # ✅ Optional Holiday limit: max 4/year
-            if leave_type == 'OH':
-                oh_count = Leave.objects.filter(
-                    user=request.user,
-                    leave_type='OH',
-                    from_date__year=from_date.year,
-                ).exclude(status='rejected').count()
-
-                if oh_count >= 4:
-                    # Auto-convert to Casual Leave
-                    auto_converted = True
-                    mutable_data = request.data.copy()
-                    mutable_data['leave_type'] = 'CL'
-                    serializer = LeaveSerializer(data=mutable_data)
-                    if not serializer.is_valid():
-                        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
+        if not serializer.is_valid():
+            print("LEAVE SERIALIZER ERRORS:", serializer.errors)  # DEBUG
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+ 
+        leave_type = serializer.validated_data.get('leave_type')
+        from_date  = serializer.validated_data.get('from_date')
+        year       = from_date.year
+        month      = from_date.month
+ 
+        # ── 1. WEEK OFF — No limits, allow freely ──────────────────────────
+        if leave_type == 'WEEKOFF':
             leave = serializer.save(user=request.user)
-            resp = LeaveSerializer(leave).data
-            if auto_converted:
-                resp['warning'] = (
-                    'Optional Holiday limit (4/year) exceed ho gayi. '
-                    'Leave automatically Casual Leave mein convert ho gayi hai.'
+            return Response(LeaveSerializer(leave).data, status=status.HTTP_201_CREATED)
+ 
+        # ── 2. MANDATORY HOLIDAY — Only allowed on fixed dates ─────────────
+        if leave_type == 'MH':
+            MANDATORY = [
+                '2026-01-26', '2026-05-01', '2026-08-15',
+                '2026-10-02', '2026-11-01',
+            ]
+            if str(from_date) not in MANDATORY:
+                return Response(
+                    {"error": f"'{from_date}' is not a Mandatory Holiday date. "
+                              f"Mandatory holidays are fixed company dates."},
+                    status=status.HTTP_400_BAD_REQUEST
                 )
-            return Response(resp, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            leave = serializer.save(user=request.user)
+            return Response(LeaveSerializer(leave).data, status=status.HTTP_201_CREATED)
+ 
+        # ── 3. OPTIONAL HOLIDAY — Max 5 per year (HARD block, no auto-convert) ──
+        if leave_type == 'OH':
+            oh_count = Leave.objects.filter(
+                user=request.user,
+                leave_type='OH',
+                from_date__year=year,
+            ).exclude(status='rejected').count()
+ 
+            if oh_count >= 5:
+                return Response(
+                    {"error": "Your Optional Holiday limit (5/year) is over. "
+                              "You cannot apply more Optional Holidays this year."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+ 
+            leave = serializer.save(user=request.user)
+            return Response(LeaveSerializer(leave).data, status=status.HTTP_201_CREATED)
+ 
+        # ── 4. CASUAL LEAVE — Max 1 per month ──────────────────────────────
+        if leave_type == 'CL':
+            cl_this_month = Leave.objects.filter(
+                user=request.user,
+                leave_type='CL',
+                from_date__year=year,
+                from_date__month=month,
+            ).exclude(status='rejected').count()
+ 
+            if cl_this_month >= 1:
+                return Response(
+                    {"error": f"You have already taken your Casual Leave for this month "
+                              f"(limit: 1/month). Please choose another leave type."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+ 
+            leave = serializer.save(user=request.user)
+            return Response(LeaveSerializer(leave).data, status=status.HTTP_201_CREATED)
+ 
+        # ── 5. SL / EL — No special monthly limit ──────────────────────────
+        leave = serializer.save(user=request.user)
+        return Response(LeaveSerializer(leave).data, status=status.HTTP_201_CREATED)
+ 
+ 
+# ─────────────────────────────────────────────────────────────
+# NEW: LeaveBalanceView  (Admin can see all users' balances)
+# URL: path('api/leaves/balance/', LeaveBalanceView.as_view()),
+# ─────────────────────────────────────────────────────────────
+class LeaveBalanceView(APIView):
+    """
+    Returns leave balance for all active users (Admin only).
+    
+    Response format:
+    [
+      {
+        "user": { "id": 1, "username": "ravi", "email": "ravi@x.com" },
+        "balances": {
+          "OH":      { "year": 2, "month": 0 },
+          "CL":      { "year": 3, "month": 1, "monthly_breakdown": {"1":1,"2":0,...} },
+          "SL":      { "year": 1, "month": 0 },
+          "EL":      { "year": 0, "month": 0 },
+          "MH":      { "year": 2, "month": 0 },
+          "WEEKOFF": { "year": 5, "month": 1 }
+        }
+      },
+      ...
+    ]
+    """
+    permission_classes = [IsAuthenticated]
+ 
+    def get(self, request):
+        year      = int(request.GET.get('year', localdate().year))
+        cur_month = localdate().month
+ 
+        LEAVE_TYPES = ['OH', 'CL', 'SL', 'EL', 'MH', 'WEEKOFF']
+        result = []
+
+        users_qs = User.objects.filter(is_active=True).order_by('username')
+        if not (request.user.is_staff or request.user.is_superuser):
+            users_qs = users_qs.filter(id=request.user.id)
+
+        for user in users_qs:
+            balances = {}
+            for lt in LEAVE_TYPES:
+                year_qs  = Leave.objects.filter(
+                    user=user, leave_type=lt, from_date__year=year
+                ).exclude(status='rejected')
+ 
+                month_qs = year_qs.filter(from_date__month=cur_month)
+ 
+                # CL — monthly breakdown (all 12 months)
+                monthly_breakdown = None
+                if lt == 'CL':
+                    monthly_breakdown = {
+                        str(m): year_qs.filter(from_date__month=m).count()
+                        for m in range(1, 13)
+                    }
+ 
+                balances[lt] = {
+                    'year':              year_qs.count(),
+                    'month':             month_qs.count(),
+                    'monthly_breakdown': monthly_breakdown,
+                }
+ 
+            result.append({
+                'user': {
+                    'id':       user.id,
+                    'username': user.username,
+                    'email':    user.email,
+                },
+                'balances': balances,
+            })
+ 
+        return Response(result)
+
 class LeaveActionView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
@@ -1558,52 +1760,6 @@ class SendInstallmentRemindersView(APIView):
         return Response({"message": f"{count} reminders sent for {today}"})
 
 
-def _send_reminders_for_date(target_date):
-    """
-    Har din 8 AM chalata hai.
-    Saare pending installments jinka due_date <= aaj hai — reminder bhejta hai.
-    Jab tak student pay nahi karta, har din jayega.
-    Pay ho gaya to status='paid' hoga aur automatically band ho jayega.
-    """
-    import logging
-    logger = logging.getLogger(__name__)
-
-    # ✅ due_date__lte — aaj ki + pehle ki saari unpaid installments
-    installments = StudentInstallment.objects.filter(
-        due_date__lte=target_date,
-        status="pending",           # sirf unpaid — paid hone pe automatically band
-    ).select_related("student")
-
-    count = 0
-    for inst in installments:
-        student = inst.student
-
-        # Contact info nahi hai to skip
-        if not student.mobile and not student.email:
-            logger.warning(f"⚠️ No contact info for {student.name} (ID: {student.student_id}) — skipping")
-            continue
-
-        # Email reminder
-        try:
-            if student.email:
-                _send_email_reminder(student, inst)
-                logger.info(f"✅ Email sent → {student.name} ({student.email}) | Installment {inst.installment_number} | Due: {inst.due_date} | Rs.{inst.amount}")
-        except Exception as e:
-            logger.error(f"❌ Email FAILED → {student.name}: {e}")
-
-        # WhatsApp reminder
-        try:
-            if student.mobile:
-                _send_whatsapp_reminder(student, inst)
-                logger.info(f"✅ WhatsApp sent → {student.name} ({student.mobile}) | Installment {inst.installment_number}")
-        except Exception as e:
-            logger.error(f"❌ WhatsApp FAILED → {student.name}: {e}")
-
-        count += 1
-
-    logger.info(f"📊 Total reminders sent: {count} | Date: {target_date}")
-    return count
-
 def _send_email_reminder(student, installment):
     """Send email reminder for due installment"""
     from django.core.mail import send_mail
@@ -1647,26 +1803,6 @@ Website: www.learnmoretechnologies.in
         fail_silently=False,
     )
 
-# class WhatsAppWebhookView(APIView):
-#     permission_classes = [AllowAny]
-
-#     def post(self, request):
-#         import logging
-#         logger = logging.getLogger(__name__)
-#         data = request.data
-#         logger.info(f"WhatsApp Webhook received: {data}")
-
-#         # Message extract karo
-#         phone   = data.get("from") or data.get("mobile") or data.get("phone", "")
-#         message = data.get("text") or data.get("message") or data.get("body", "")
-
-#         logger.info(f"WhatsApp from {phone}: {message}")
-
-#         return Response({"status": "received"}, status=status.HTTP_200_OK)        
-# views.py mein StudentListCreateView ka post() method yahan se replace karo
-# (Sirf post() method change ho raha hai, GET same hai)
-
-# ✅ class ke bahar hona chahiye
 def _send_whatsapp_reminder(student, installment):
     """WhatsApp reminder for installment - FIXED"""
     import requests
@@ -1917,17 +2053,6 @@ def _send_reminders_for_date(target_date):
     total = installment_count + pending_count
     logger.info(f"📊 TOTAL REMINDERS: {installment_count} installments + {pending_count} pending fee = {total}")
     return total
-
-import io
-import datetime as dt_mod
-import openpyxl
-from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
-from django.http import HttpResponse
-from django.utils.timezone import localtime, localdate
-from rest_framework.views import APIView
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
-from rest_framework.response import Response
-from .models import Attendance, Leave, User
 
 class AdminAttendanceExcelView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]

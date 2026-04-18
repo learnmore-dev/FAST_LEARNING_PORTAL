@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Container, Row, Col, Badge, Table, Card, Button, Spinner, Tabs, Tab, Modal, Form } from 'react-bootstrap';
-import { getAttendance, markAttendance, applyLeave, getMyLeaves, getDashboardAlerts, updateEnquiry } from '../services/api';
+import { getAttendance, markAttendance, applyLeave, getMyLeaves, getDashboardAlerts, getLeaveBalance, updateEnquiry } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AttendanceCard from '../components/AttendanceCard';
 import MonthlyAttendance from '../components/MonthlyAttendance';
 import LeaveModal from '../components/LeaveModal';
+import BalanceLeave from '../components/Balanceleave';
 import { toast } from 'react-toastify';
 import { FaBell, FaWhatsapp, FaMoneyBillWave, FaPhone, FaEdit, FaSave, FaTimes } from 'react-icons/fa';
 
@@ -12,6 +13,8 @@ const Home = () => {
   const [attendance, setAttendance]         = useState(null);
   const [leaves, setLeaves]                 = useState([]);
   const [alerts, setAlerts]                 = useState(null);
+  const [leaveBalanceData, setLeaveBalanceData] = useState([]);
+  const [leaveBalanceError, setLeaveBalanceError] = useState('');
   const [loading, setLoading]               = useState(true);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const { user, isAdmin, isManager }        = useAuth();
@@ -28,14 +31,23 @@ const Home = () => {
 
   const loadData = async () => {
     try {
-      const promises = [getAttendance(), getMyLeaves()];
+      const promises = [getAttendance(), getMyLeaves(), getLeaveBalance()];
       promises.push(getDashboardAlerts());
 
       const results = await Promise.all(promises);
       setAttendance(results[0].data);
-      setLeaves(results[1].data.results || results[1].data || []);
-      if (results[2]) setAlerts(results[2].data);
+      const leavesData = results[1].data.results || results[1].data || [];
+      console.log('📌 All user leaves loaded:', leavesData);
+      leavesData.forEach(l => {
+        console.log(`  - ${l.leave_type} (${l.status}): ${l.from_date} to ${l.to_date}`);
+      });
+      setLeaves(leavesData);
+      setLeaveBalanceData(results[2].data || []);
+      setLeaveBalanceError('');
+      if (results[3]) setAlerts(results[3].data);
     } catch (err) {
+      console.error('Load error:', err);
+      setLeaveBalanceError('Failed to load leave balance');
       toast.error('Failed to load data');
     } finally {
       setLoading(false);
@@ -60,8 +72,12 @@ const Home = () => {
       toast.success('Leave applied successfully');
       setShowLeaveModal(false);
       loadData();
-    } catch {
-      toast.error('Failed to apply leave');
+    } catch (error) {
+      console.error('❌ Leave API Error:', error.response?.data || error.message);
+      const errorMsg = error.response?.data?.detail || 
+                       JSON.stringify(error.response?.data) || 
+                       'Failed to apply leave';
+      toast.error(errorMsg);
     }
   };
 
@@ -134,6 +150,10 @@ const Home = () => {
     return <Badge bg={map[status] || 'secondary'}>{status.toUpperCase()}</Badge>;
   };
 
+  // ✅ Calculate Optional Holidays used (approved only)
+  const ohUsed = leaves.filter(l => l.leave_type === 'OH' && l.status === 'approved').length;
+  const ohLimit = 5;
+
   if (loading) return <div className="text-center mt-5"><Spinner animation="border" /></div>;
 
   return (
@@ -153,7 +173,23 @@ const Home = () => {
         <Col md={8}>
           <MonthlyAttendance
             monthlyData={attendance?.monthly_summary || []}
+            leaveData={leaves}
             totalHours={attendance?.total_month_hours || '0h 00m'}
+            ohUsed={ohUsed}
+            ohLimit={ohLimit}
+          />
+        </Col>
+      </Row>
+
+      <Row className="mb-4">
+        <Col>
+          <BalanceLeave
+            usersData={leaveBalanceData}
+            loading={loading && leaveBalanceData.length === 0}
+            error={leaveBalanceError}
+            title="My Leave Balance"
+            subtitle={`Year ${new Date().getFullYear()} - Optional 5 total, Casual 12 total, max 1 CL per month`}
+            showSearch={false}
           />
         </Col>
       </Row>

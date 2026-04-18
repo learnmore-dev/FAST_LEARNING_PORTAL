@@ -9,12 +9,12 @@ import {
 } from 'react-icons/fa';
 import {
   getUsers, getTrainers, getCallLogs, getEnquiries,
-  getStudents, getAllLeaves, updateLeaveStatus, getAdminAttendance,
+  getStudents, getAllLeaves, getLeaveBalance, updateLeaveStatus, getAdminAttendance,
   exportAttendanceExcel
 } from '../../services/api';
 import { toast } from 'react-toastify';
+import BalanceLeave from '../../components/Balanceleave';
 
-// ✅ Leave type labels
 const LEAVE_LABELS = {
   CL: 'Casual Leave',
   SL: 'Sick Leave',
@@ -31,8 +31,10 @@ const AdminDashboard = () => {
   const [remarks, setRemarks] = useState({});
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [leaveBalanceData, setLeaveBalanceData] = useState([]);
+  const [leaveBalanceLoading, setLeaveBalanceLoading] = useState(true);
+  const [leaveBalanceError, setLeaveBalanceError] = useState('');
 
-  // Attendance states
   const [users, setUsers] = useState([]);
   const [selectedUser, setSelectedUser] = useState('');
   const [selectedMonth, setSelectedMonth] = useState(() => {
@@ -41,15 +43,19 @@ const AdminDashboard = () => {
   });
   const [attendanceRows, setAttendanceRows] = useState([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
+  
+  // ✅ All users attendance data
+  const [allUsersAttendance, setAllUsersAttendance] = useState([]);
+  const [allUsersLoading, setAllUsersLoading] = useState(false);
 
   // ===== Stats + Users =====
   useEffect(() => {
     const fetchAll = async () => {
       try {
-        const [usersRes, trainersRes, callsRes, enquiriesRes, studentsRes, leavesRes] =
+        const [usersRes, trainersRes, callsRes, enquiriesRes, studentsRes, leavesRes, leaveBalanceRes] =
           await Promise.all([
             getUsers(), getTrainers(), getCallLogs(),
-            getEnquiries(), getStudents(), getAllLeaves(),
+            getEnquiries(), getStudents(), getAllLeaves(), getLeaveBalance(),
           ]);
         setStats({
           users: usersRes.data.results?.length || usersRes.data?.length || 0,
@@ -60,11 +66,15 @@ const AdminDashboard = () => {
         });
         setLeaves(leavesRes.data.results || leavesRes.data || []);
         setUsers(usersRes.data.results || usersRes.data || []);
+        setLeaveBalanceData(leaveBalanceRes.data || []);
+        setLeaveBalanceError('');
       } catch (err) {
         console.error(err);
+        setLeaveBalanceError('Failed to load leave balance');
         toast.error('Failed to load dashboard data');
       } finally {
         setLoading(false);
+        setLeaveBalanceLoading(false);
       }
     };
     fetchAll();
@@ -72,9 +82,12 @@ const AdminDashboard = () => {
 
   // ===== Build full month calendar with attendance + leave =====
   useEffect(() => {
-    if (!selectedUser) return;
-    setAttendanceLoading(true);
+    if (!selectedUser) {
+      setAttendanceRows([]);
+      return;
+    }
 
+    setAttendanceLoading(true);
 
     const [year, month] = selectedMonth.split('-').map(Number);
     const firstDay = new Date(year, month - 1, 1);
@@ -89,84 +102,37 @@ const AdminDashboard = () => {
       getAllLeaves()
     ])
       .then(([attRes, leavesRes]) => {
-        const attendanceRecords = attRes.data.results || [];
-        const allLeaves = leavesRes.data.results || leavesRes.data || [];
+        // ✅ Use the new user_daily_summary which includes leave data
+        const userDailySummary = attRes.data.user_daily_summary || {};
+        const allUserDays = userDailySummary[selectedUser] || [];
 
-        // Map attendance: date -> { in, out }
-        const attMap = {};
-        attendanceRecords.forEach(rec => {
-          const date = new Date(rec.created_at).toLocaleDateString('en-CA');
-          if (!attMap[date]) attMap[date] = { in: null, out: null };
-          if (rec.action === 'IN') attMap[date].in = rec.created_at;
-          if (rec.action === 'OUT') attMap[date].out = rec.created_a
-    getAdminAttendance({ user_id: selectedUser, month: selectedMonth })
-      .then(res => {
-        const raw = res.data.results;
-        const grouped = {};
-        raw.forEach(entry => {
-          const date = new Date(entry.created_at).toLocaleDateString('en-CA');
-          if (!grouped[date]) grouped[date] = { date, in: null, out: null };
-          if (entry.action === 'IN') grouped[date].in = entry.created_at;
-          if (entry.action === 'OUT') grouped[date].out = entry.created_at;
-
-        });
-
-        // ✅ Map leaves for selected user only (filter by user_id)
-        const leaveMap = {};
-        allLeaves
-          .filter(leave => String(leave.user_id) === String(selectedUser))
-          .forEach(leave => {
-            const from = new Date(leave.from_date);
-            const to = new Date(leave.to_date);
-            for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
-              const dateStr = d.toLocaleDateString('en-CA');
-              leaveMap[dateStr] = {
-                type: leave.leave_type,
-                status: leave.status,
-              };
-            }
-          });
-
-        // Build rows for each day — NO weekend skip, all days treated equally
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        const rows = allDays.map(day => {
-          const dateStr = day.toLocaleDateString('en-CA');
-          const att = attMap[dateStr];
-          const leave = leaveMap[dateStr];
-          const dayOnly = new Date(day);
-          dayOnly.setHours(0, 0, 0, 0);
-          const isFuture = dayOnly > today;
-
+        const rows = allUserDays.map(day => {
           let status = '';
-          let hours = '-';
-          let inTime = null, outTime = null;
+          let inTime = day.start || '—';
+          let outTime = day.end || '—';
+          let hours = day.hours || '—';
 
-          if (att?.in && att?.out) {
-            inTime = att.in;
-            outTime = att.out;
-            const diff = (new Date(outTime) - new Date(inTime)) / 1000 / 60 / 60;
-            hours = `${Math.floor(diff)}h ${Math.round((diff % 1) * 60)}m`;
+          if (day.is_leave) {
+            status = 'leave';
+          } else if (inTime !== '—' && inTime !== null) {
             status = 'present';
-          } else if (leave) {
-            status = `leave_${leave.status}`;
-          } else if (isFuture) {
-            status = 'future';
           } else {
-            // ✅ Weekends bhi absent hi dikhenge — no special case
-            status = 'absent';
+            const dateObj = new Date(day.date + 'T00:00:00');
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            status = dateObj > today ? 'future' : 'absent';
           }
 
           return {
-            date: dateStr,
-            dayName: day.toLocaleDateString('en-US', { weekday: 'short' }),
+            date: day.date,
+            dayName: new Date(day.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' }),
             inTime,
             outTime,
             hours,
             status,
-            leaveType: leave?.type,
-            leaveStatus: leave?.status,
+            leaveType: day.leave_type || '',
+            leaveStatus: day.leave_status || '',
+            isLeave: day.is_leave || false,
           };
         });
 
@@ -179,6 +145,47 @@ const AdminDashboard = () => {
       .finally(() => setAttendanceLoading(false));
   }, [selectedUser, selectedMonth]);
 
+  // ✅ Fetch ALL users attendance data
+  useEffect(() => {
+    setAllUsersLoading(true);
+    
+    Promise.all([
+      getAdminAttendance({ month: selectedMonth }),
+      getAllLeaves()
+    ])
+      .then(([attRes, leavesRes]) => {
+        const userDailySummary = attRes.data.user_daily_summary || {};
+        const allLeaves = leavesRes.data.results || leavesRes.data || [];
+        
+        // Build rows for all users
+        const rows = [];
+        
+        Object.entries(userDailySummary).forEach(([userId, days]) => {
+          days.forEach(day => {
+            rows.push({
+              userId: parseInt(userId),
+              date: day.date,
+              start: day.start || '—',
+              end: day.end || '—',
+              hours: day.hours || '—',
+              isLeave: day.is_leave || false,
+              leaveType: day.leave_type || '',
+            });
+          });
+        });
+        
+        // Sort by date descending
+        rows.sort((a, b) => new Date(b.date) - new Date(a.date));
+        
+        setAllUsersAttendance(rows);
+      })
+      .catch(err => {
+        console.error('Error loading all users attendance:', err);
+        toast.error('Failed to load all users attendance');
+      })
+      .finally(() => setAllUsersLoading(false));
+  }, [selectedMonth]);
+
   // ===== Leave Action =====
   const handleLeaveAction = async (id, status) => {
     try {
@@ -187,7 +194,33 @@ const AdminDashboard = () => {
       setLeaves(prev =>
         prev.map(l => l.id === id ? { ...l, status, admin_remark: remarks[id] || '' } : l)
       );
-    } catch {
+      
+      // ✅ Refresh attendance data to show the leave in daily summary
+      if (selectedUser && selectedMonth) {
+        setTimeout(() => {
+          const [year, month] = selectedMonth.split('-');
+          const startDate = new Date(year, parseInt(month) - 1, 1).toLocaleDateString('en-CA');
+          const endDate = new Date(year, parseInt(month), 0).toLocaleDateString('en-CA');
+          
+          getAdminAttendance(selectedUser, selectedMonth)
+            .then(res => {
+              if (res.user_daily_summary && res.user_daily_summary[selectedUser]) {
+                const rows = res.user_daily_summary[selectedUser].map(day => ({
+                  date: day.date,
+                  checkin: day.start || '—',
+                  checkout: day.end || '—',
+                  hours: day.hours,
+                  isLeave: day.is_leave || false,
+                  leaveType: day.leave_type || '',
+                }));
+                setAttendanceRows(rows);
+              }
+            })
+            .catch(() => {});
+        }, 500);
+      }
+    } catch (error) {
+      console.error('Error updating leave:', error);
       toast.error('Failed to update leave status');
     }
   };
@@ -198,11 +231,27 @@ const AdminDashboard = () => {
     return <Badge bg={map[status] || 'secondary'}>{status.toUpperCase()}</Badge>;
   };
 
-  const formatTime = (dt) => dt
-    ? new Date(dt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
-    : '-';
+  const formatTime = (dt) => {
+    if (!dt || dt === '—' || dt === 'â€”') return '-';
+    if (typeof dt === 'string' && /^[0-9]{1,2}:[0-9]{2}\s?(AM|PM)$/i.test(dt.trim())) {
+      return dt;
+    }
+    const parsed = new Date(dt);
+    if (Number.isNaN(parsed.getTime())) return dt;
+    return parsed.toLocaleTimeString('en-US', {
+      hour: '2-digit', minute: '2-digit', hour12: true
+    });
+  };
 
-  // ✅ Fixed: use selectedUser and selectedMonth (not undefined user_id / month)
+  const formatDisplayDate = (dateStr) => {
+    if (!dateStr) return '-';
+    return new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
+
   const handleExcelExport = async () => {
     if (!selectedUser) return toast.warn('Pehle employee select karo');
     setExporting(true);
@@ -232,13 +281,22 @@ const AdminDashboard = () => {
     }
   };
 
-  const totalMinutes = attendanceRows.reduce((acc, row) => {
-    if (row.status === 'present' && row.inTime && row.outTime) {
-      return acc + (new Date(row.outTime) - new Date(row.inTime)) / 1000 / 60;
+  // ✅ Updated calculation for new data structure
+  let totalMinutes = 0;
+  attendanceRows.forEach(row => {
+    if (!row.isLeave && row.hours && row.hours !== '—') {
+      const match = row.hours.match(/(\d+)h\s*(\d+)m/);
+      if (match) {
+        totalMinutes += parseInt(match[1]) * 60 + parseInt(match[2]);
+      }
     }
-    return acc;
-  }, 0);
+  });
   const totalHours = `${Math.floor(totalMinutes / 60)}h ${Math.round(totalMinutes % 60)}m`;
+
+  // Summary counts
+  const presentCount = attendanceRows.filter(r => r.status === 'present').length;
+  const absentCount = attendanceRows.filter(r => r.status === 'absent').length;
+  const leaveCount = attendanceRows.filter(r => r.status === 'leave').length;
 
   if (loading) return (
     <div className="text-center mt-5">
@@ -314,7 +372,6 @@ const AdminDashboard = () => {
                     {leaves.map((leave) => (
                       <tr key={leave.id}>
                         <td>{leave.username}</td>
-                        {/* ✅ Show full leave type label */}
                         <td>{LEAVE_LABELS[leave.leave_type] || leave.leave_type}</td>
                         <td>{leave.from_date}</td>
                         <td>{leave.to_date}</td>
@@ -348,6 +405,17 @@ const AdminDashboard = () => {
                 </Table>
               </div>
             )}
+
+            <div className="mt-4">
+              <BalanceLeave
+                usersData={leaveBalanceData}
+                loading={leaveBalanceLoading}
+                error={leaveBalanceError}
+                title="Leave Balance - All Users"
+                subtitle={`Year ${new Date().getFullYear()} - Optional 5 total, Casual 12 total, max 1 CL per month`}
+                showSearch
+              />
+            </div>
           </Card.Body>
         </Card>
       )}
@@ -358,7 +426,12 @@ const AdminDashboard = () => {
           <Card.Body>
             <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
               <h5 className="mb-0">User Monthly Attendance</h5>
-              <Button variant="success" size="sm" disabled={!selectedUser || exporting} onClick={handleExcelExport}>
+              <Button
+                variant="success"
+                size="sm"
+                disabled={!selectedUser || exporting}
+                onClick={handleExcelExport}
+              >
                 {exporting ? '⏳ Exporting...' : '⬇️ Export Excel'}
               </Button>
             </div>
@@ -373,7 +446,11 @@ const AdminDashboard = () => {
                 </Form.Select>
               </Col>
               <Col md={4}>
-                <Form.Control type="month" value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} />
+                <Form.Control
+                  type="month"
+                  value={selectedMonth}
+                  onChange={e => setSelectedMonth(e.target.value)}
+                />
               </Col>
             </Row>
 
@@ -383,6 +460,23 @@ const AdminDashboard = () => {
               <div className="text-center py-4"><Spinner animation="border" /></div>
             ) : (
               <>
+                {/* Summary Cards */}
+                <Row className="g-2 mb-3">
+                  {[
+                    { label: 'Present', value: presentCount, color: 'success' },
+                    { label: 'Absent', value: absentCount, color: 'danger' },
+                    { label: 'Leaves', value: leaveCount, color: 'warning' },
+                    { label: 'Total Hours', value: totalHours, color: 'primary' },
+                  ].map(card => (
+                    <Col key={card.label} xs={6} md={3}>
+                      <div className={`p-2 rounded border border-${card.color} text-center`}>
+                        <div className={`text-${card.color} fw-bold fs-5`}>{card.value}</div>
+                        <div className="text-muted small">{card.label}</div>
+                      </div>
+                    </Col>
+                  ))}
+                </Row>
+
                 <div className="table-responsive" style={{ maxHeight: '420px', overflowY: 'auto' }}>
                   <Table bordered hover className="align-middle text-center" size="sm">
                     <thead className="table-dark sticky-top">
@@ -391,28 +485,28 @@ const AdminDashboard = () => {
                         <th>Day</th>
                         <th>IN Time</th>
                         <th>OUT Time</th>
-                        <th>Hours</th>
+                        <th>Hours Worked</th>
                         <th>Status</th>
+                        <th>Leave Type</th>
                       </tr>
                     </thead>
                     <tbody>
                       {attendanceRows.map((row, idx) => {
                         let badgeEl;
+                        let leaveTypeText = '-';
 
                         if (row.status === 'present') {
                           badgeEl = <Badge bg="success">Present</Badge>;
 
-                        } else if (row.status.startsWith('leave')) {
-                          // ✅ Show leave type label + status
+                        } else if (row.status === 'leave' && row.isLeave) {
                           const leaveLabel = LEAVE_LABELS[row.leaveType] || row.leaveType || 'Leave';
-                          const leaveStatus = row.leaveStatus;
+                          leaveTypeText = leaveLabel;
+                          const leaveStatusText = row.leaveStatus
+                            ? `Leave (${row.leaveStatus.charAt(0).toUpperCase()}${row.leaveStatus.slice(1)})`
+                            : 'Leave';
                           badgeEl = (
-                            <Badge
-                              bg={leaveStatus === 'approved' ? 'warning' : 'secondary'}
-                              text="dark"
-                            >
-                              {leaveLabel}
-                              {leaveStatus !== 'approved' ? ` (${leaveStatus})` : ''}
+                            <Badge bg="warning" text="dark">
+                              {leaveStatusText}
                             </Badge>
                           );
 
@@ -426,15 +520,20 @@ const AdminDashboard = () => {
                         return (
                           <tr key={idx}>
                             <td>
-                              {new Date(row.date).toLocaleDateString('en-US', {
-                                month: 'short', day: 'numeric', year: 'numeric'
-                              })}
+                              {formatDisplayDate(row.date)}
                             </td>
                             <td>{row.dayName}</td>
-                            <td className="text-success">{formatTime(row.inTime)}</td>
-                            <td className="text-danger">{formatTime(row.outTime)}</td>
-                            <td className="fw-semibold">{row.hours}</td>
+                            <td className="text-success fw-semibold">
+                              {formatTime(row.inTime)}
+                            </td>
+                            <td className="text-danger fw-semibold">
+                              {formatTime(row.outTime)}
+                            </td>
+                            <td className="fw-semibold">
+                              {row.hours === 'â€”' ? '-' : row.hours}
+                            </td>
                             <td>{badgeEl}</td>
+                            <td>{leaveTypeText}</td>
                           </tr>
                         );
                       })}
@@ -442,7 +541,7 @@ const AdminDashboard = () => {
                   </Table>
                 </div>
 
-                {/* Legend + Total */}
+                {/* Legend */}
                 <div className="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-1">
                   <div className="d-flex gap-1 flex-wrap">
                     <Badge bg="success">Present</Badge>
@@ -450,13 +549,79 @@ const AdminDashboard = () => {
                     <Badge bg="warning" text="dark">Leave (Approved)</Badge>
                     <Badge bg="secondary">Leave (Pending/Rejected)</Badge>
                   </div>
-                  {attendanceRows.some(r => r.status === 'present') && (
-                    <span className="fw-bold">
-                      Total Hours: <span className="text-primary">{totalHours}</span>
-                    </span>
-                  )}
+                  <span className="fw-bold">
+                    Total: <span className="text-primary">{totalHours}</span>
+                  </span>
                 </div>
               </>
+            )}
+            
+            {/* ✅ All Users Attendance View */}
+            <hr className="my-4" />
+            <h5 className="mb-3 mt-3">📊 All Users Attendance Summary</h5>
+            
+            <Row className="mb-3 g-2">
+              <Col md={4}>
+                <Form.Control
+                  type="month"
+                  value={selectedMonth}
+                  onChange={e => setSelectedMonth(e.target.value)}
+                />
+              </Col>
+            </Row>
+            
+            {allUsersLoading ? (
+              <div className="text-center py-4"><Spinner animation="border" /></div>
+            ) : allUsersAttendance.length === 0 ? (
+              <p className="text-muted">Koi attendance data nahi mila.</p>
+            ) : (
+              <div className="table-responsive" style={{ maxHeight: '500px', overflowY: 'auto' }}>
+                <Table bordered hover className="align-middle text-center" size="sm">
+                  <thead className="table-dark sticky-top">
+                    <tr>
+                      <th>User ID</th>
+                      <th>Date</th>
+                      <th>IN Time</th>
+                      <th>OUT Time</th>
+                      <th>Hours Worked</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {allUsersAttendance.map((row, idx) => {
+                      const userName = users.find(u => u.id === row.userId)?.username || `User ${row.userId}`;
+                      let badgeEl;
+                      
+                      if (row.isLeave) {
+                        const leaveTypeLabel = LEAVE_LABELS[row.leaveType] || row.leaveType || 'Leave';
+                        badgeEl = <Badge bg="warning" text="dark">{leaveTypeLabel}</Badge>;
+                      } else if (row.start && row.start !== '—') {
+                        badgeEl = <Badge bg="success">Present</Badge>;
+                      } else {
+                        const dateObj = new Date(row.date + 'T00:00:00');
+                        const today = new Date();
+                        today.setHours(0, 0, 0, 0);
+                        if (dateObj > today) {
+                          badgeEl = <span className="text-muted small">—</span>;
+                        } else {
+                          badgeEl = <Badge bg="danger">Absent</Badge>;
+                        }
+                      }
+                      
+                      return (
+                        <tr key={idx}>
+                          <td className="fw-bold">{userName}</td>
+                          <td>{new Date(row.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</td>
+                          <td className="text-success">{row.start}</td>
+                          <td className="text-danger">{row.end}</td>
+                          <td className="fw-semibold">{row.hours}</td>
+                          <td>{badgeEl}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </Table>
+              </div>
             )}
           </Card.Body>
         </Card>

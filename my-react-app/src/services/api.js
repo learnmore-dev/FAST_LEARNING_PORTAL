@@ -147,6 +147,7 @@ export const applyLeave = (leaveData) => api.post('/leave/', leaveData);
 export const getMyLeaves = () => api.get('/leave/');
 export const getAllLeaves = () => api.get('/leave/?all=true');
 export const updateLeaveStatus = (id, data) => api.put(`/leave/${id}/action/`, data);
+export const getLeaveBalance = (params) => api.get('/leave/balance/', { params });
 export const getAdminAttendance = (params) => api.get('/attendance/admin/', { params });
 export const getDashboardAlerts = () => api.get('/dashboard/alerts/');
 export const sendWhatsApp = (data) => api.post('/whatsapp/send/', data);

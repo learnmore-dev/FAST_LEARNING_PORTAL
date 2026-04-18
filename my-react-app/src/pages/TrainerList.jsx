@@ -11,7 +11,8 @@ import { getTrainers, createTrainer, updateTrainer, deleteTrainer } from '../ser
 import { useAuth } from '../context/AuthContext';
 
 const TrainerList = () => {
-  const { isAdmin } = useAuth(); // only admin can edit/delete
+  const { isAdmin, isManager } = useAuth();
+  const canManageTrainers = isAdmin || isManager;
 
   const [trainers, setTrainers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -77,12 +78,19 @@ const TrainerList = () => {
       resetForm();
       loadTrainers(pagination.page);
     } catch (error) {
-      toast.error('Failed to save trainer');
+      const errorMessage =
+        error.response?.data?.error ||
+        error.response?.data?.detail ||
+        (typeof error.response?.data === 'object'
+          ? Object.values(error.response.data).flat().join(' ')
+          : '') ||
+        'Failed to save trainer';
+      toast.error(errorMessage);
     }
   };
 
   const handleEdit = (trainer) => {
-    if (!isAdmin) return; // safety guard
+    if (!canManageTrainers) return;
     setEditingTrainer(trainer);
     setFormData({
       name: trainer.name || '', email: trainer.email || '',
@@ -95,7 +103,7 @@ const TrainerList = () => {
   };
 
   const handleDelete = async (id, name) => {
-    if (!isAdmin) return; // safety guard
+    if (!canManageTrainers) return;
     if (window.confirm(`Delete trainer: ${name}?`)) {
       try {
         await deleteTrainer(id);
@@ -124,9 +132,11 @@ const TrainerList = () => {
               <FaChalkboardTeacher className="me-2" /> Trainer Management
             </h2>
             {/* ✅ Admin + Manager + Intern — sabko Add button dikhega */}
-            <Button variant="light" onClick={() => { resetForm(); setShowModal(true); }}>
-              <FaPlus className="me-2" /> Add Trainer
-            </Button>
+            {canManageTrainers && (
+              <Button variant="light" onClick={() => { resetForm(); setShowModal(true); }}>
+                <FaPlus className="me-2" /> Add Trainer
+              </Button>
+            )}
           </div>
         </Card.Header>
 
@@ -205,7 +215,7 @@ const TrainerList = () => {
                         </Button>
 
                         {/* ✅ Edit — sirf Admin */}
-                        {isAdmin && (
+                        {canManageTrainers && (
                           <Button
                             variant="warning" size="sm"
                             className="me-1"
@@ -216,7 +226,7 @@ const TrainerList = () => {
                         )}
 
                         {/* ✅ Delete — sirf Admin */}
-                        {isAdmin && (
+                        {canManageTrainers && (
                           <Button
                             variant="danger" size="sm"
                             onClick={() => handleDelete(trainer.id, trainer.name)}

@@ -211,7 +211,6 @@ const StudentRegister = () => {
     try {
       const activeInsts = getActiveInstallments();
       const data = {
-
   name: formData.name,
   mobile: formData.mobile,
   email: formData.email,
@@ -236,29 +235,6 @@ const StudentRegister = () => {
     due_date: inst.due_date,
   }))
 };
-
-        name: formData.name,
-        mobile: formData.mobile,
-        email: formData.email,
-        course: formData.course,
-        address: formData.address,
-        pincode: formData.pincode,
-        branch: formData.branch,
-        training_mode: formData.training_mode,
-        joining_date: formData.joining_date,
-        payment_mode: formData.payment_mode,
-        total_fee: parseFloat(formData.total_fee) || 0,
-        paid_fee: parseFloat(formData.paid_fee) || 0,
-        remarks: formData.remarks,
-        trainer: formData.trainer || null,
-        payment_plan: formData.payment_plan,
-        installments: activeInsts.map(inst => ({
-          installment_number: inst.installment_number,
-          amount: parseFloat(inst.amount) || 0,
-          due_date: inst.due_date,
-        })),
-      };
-
       await createStudent(data);
       setShowSuccessModal(true);
       handleReset();

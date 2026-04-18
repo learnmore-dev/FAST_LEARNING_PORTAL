@@ -10,9 +10,23 @@ const LEAVE_LABELS = {
   OH: 'Optional Holiday',
 };
 
+const formatDateKey = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const parseApiDate = (value) => {
+  if (!value) return null;
+  const [year, month, day] = String(value).split('-').map(Number);
+  if (!year || !month || !day) return null;
+  return new Date(year, month - 1, day);
+};
+
 const MonthlyAttendance = ({
   monthlyData = [],
-  leaveMap = {},
+  leaveData = [],  // ✅ Accept leave data as prop
   totalHours = '0h 00m',
   ohUsed = 0,
   ohLimit = 4,
@@ -21,10 +35,33 @@ const MonthlyAttendance = ({
   const year = now.getFullYear();
   const month = now.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const todayStr = now.toLocaleDateString('en-CA');
+  const todayStr = formatDateKey(now);
 
   const attMap = {};
   monthlyData.forEach(d => { attMap[d.date] = d; });
+
+  // ✅ Build leave map from leaveData array - Include ALL leaves (approved, pending, rejected)
+  const leaveMap = {};
+  console.log('🔍 Processing leaves:', leaveData);
+  leaveData.forEach(leave => {
+    // Show ALL leave statuses so user can see if they applied for leave
+    const from = parseApiDate(leave.from_date);
+    const to = parseApiDate(leave.to_date);
+    const leaveTypeStr = leave.leave_type || 'UNKNOWN';
+    const statusStr = leave.status || 'pending';
+    if (!from || !to) return;
+    
+    console.log(`  📋 ${leaveTypeStr} (${statusStr}): ${leave.from_date} to ${leave.to_date}`);
+    
+    for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+      const dateStr = formatDateKey(d);
+      leaveMap[dateStr] = {
+        leave_type: leaveTypeStr,
+        status: statusStr,
+      };
+    }
+  });
+  console.log('✅ Leave map built:', leaveMap);
 
   const rows = [];
   for (let d = daysInMonth; d >= 1; d--) {
@@ -48,12 +85,17 @@ const MonthlyAttendance = ({
       // ✅ Leave shown with full label + status
       status = 'leave';
       const leaveLabel = LEAVE_LABELS[leave.leave_type] || leave.leave_type || 'Leave';
-      const color = leave.status === 'approved' ? 'warning' : 'secondary';
+      // Color based on leave status
+      let color = 'secondary'; // default
+      if (leave.status === 'approved') color = 'warning'; // yellow - approved
+      if (leave.status === 'pending') color = 'info'; // blue - pending
+      if (leave.status === 'rejected') color = 'danger'; // red - rejected
+      
+      console.log(`📅 ${dateStr}: ${leaveLabel} (${leave.status}) -> ${color}`);
       badgeEl = (
-        <Badge bg={color} text="dark">
+        <Badge bg={color} text={color === 'warning' ? 'dark' : 'white'}>
           {leaveLabel}
-          {leave.status === 'pending' ? ' (Pending)' : ''}
-          {leave.status === 'rejected' ? ' (Rejected)' : ''}
+          {leave.status !== 'approved' ? ` (${leave.status.toUpperCase()})` : ''}
         </Badge>
       );
 

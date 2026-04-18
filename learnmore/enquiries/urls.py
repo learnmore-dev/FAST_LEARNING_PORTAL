@@ -24,8 +24,9 @@ urlpatterns = [
     path("attendance/admin/", views.AdminAttendanceView.as_view(), name="admin_attendance"),
 
     # Leave
-    path("leave/", views.LeaveApplyView.as_view(), name="apply_leave"),
-    path("leave/<int:pk>/action/", views.LeaveActionView.as_view(), name="leave_action"),
+    path('leave/balance/', views.LeaveBalanceView.as_view(), name='leave-balance'),
+    path('leave/<int:pk>/action/', views.LeaveActionView.as_view(), name='leave-action'),
+    path('leave/', views.LeaveApplyView.as_view(), name='leave-apply'),
 
     # Enquiries
     path("enquiries/", views.EnquiryListCreateView.as_view(), name="enquiry_list_create"),

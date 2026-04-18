@@ -6,7 +6,7 @@ from rest_framework_simplejwt.views import (
 )
 
 urlpatterns = [
-    path('seo/', include('seo_project.urls')),
+    # path('seo/', include('seo_project.urls')),
     path('admin/', admin.site.urls),
     
     # JWT Authentication endpoints

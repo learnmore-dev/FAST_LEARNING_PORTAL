@@ -269,6 +269,8 @@ class Leave(models.Model):
         ('SL', 'Sick Leave'),
         ('EL', 'Earned Leave'),
         ('OH', 'Optional Holiday'),
+        ('MH',      'Mandatory Holiday'), 
+        ('WEEKOFF', 'Week Off'), 
     ]
     DURATION_CHOICES = [
         ('FULL', 'Full Day'),
@@ -276,7 +278,7 @@ class Leave(models.Model):
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='leaves')
-    leave_type = models.CharField(max_length=5, choices=LEAVE_TYPE_CHOICES)
+    leave_type = models.CharField(max_length=10, choices=LEAVE_TYPE_CHOICES)
     from_date = models.DateField()
     to_date = models.DateField()
     duration = models.CharField(max_length=10, choices=DURATION_CHOICES, default='FULL')
