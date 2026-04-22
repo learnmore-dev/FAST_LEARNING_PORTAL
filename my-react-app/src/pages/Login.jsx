@@ -71,8 +71,8 @@ const Login = () => {
           <Navbar.Collapse id="basic-navbar-nav" className="justify-content-end">
             <Nav>
               <Button 
-                variant="outline-success" 
-                onClick={() => window.open('https://enquiry.edulearnntech.in/seo/', '_blank')}
+                variant="outline-success" onClick={() => window.open('https://enquiry.edulearnntech.in/seo/', '_blank')}
+                
                 className="d-flex align-items-center gap-2"
               >
                 <FaChartLine />

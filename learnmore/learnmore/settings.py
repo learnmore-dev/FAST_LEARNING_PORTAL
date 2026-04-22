@@ -23,7 +23,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-gxv+$)j!7x52msj^%ynjd9iulusocv^u75xe55m_%o#2rz81pv'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = False
 
 # ========== ALLOWED HOSTS ==========
 ALLOWED_HOSTS = [
@@ -79,7 +79,7 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,
 }
- 
+
 # ========== CORS ==========
 # Old CORS setting (kept as comment)
 # CORS_ALLOWED_ORIGINS = [
@@ -124,9 +124,14 @@ WSGI_APPLICATION = 'learnmore.wsgi.application'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
 # DATABASES = {
+
 #    'default': {
 #        'ENGINE': 'django.db.backends.sqlite3',
 #        'NAME': BASE_DIR / 'db.sqlite3',
+# 'default': {
+# 'ENGINE': 'django.db.backends.sqlite3',
+# 'NAME': BASE_DIR / 'db.sqlite3',
+
 #    }
 # }
 # Database
