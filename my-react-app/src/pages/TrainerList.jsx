@@ -1,370 +1,292 @@
 // src/pages/TrainerList.jsx
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Container, Card, Table, Button, Form, Pagination, Spinner, Modal, Row, Col } from 'react-bootstrap';
+import { Spinner } from 'react-bootstrap';
 import {
-  FaChalkboardTeacher, FaSearch, FaEdit, FaTrash, FaPlus,
-  FaEye, FaEnvelope, FaPhone
+  FaChalkboardTeacher, FaSearch, FaEdit, FaTrash, FaPlus, FaEye
 } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { getTrainers, createTrainer, updateTrainer, deleteTrainer } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { PRO_STYLES } from './proStyles';
 
+/* ── helpers ── */
+const initials = (name = '') =>
+  name.trim().split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+
+const AVATAR_COLORS = [
+  ['#3b5bdb','#748ffc'], ['#0c8599','#66d9e8'], ['#2f9e44','#8ce99a'],
+  ['#862e9c','#cc5de8'], ['#c0392b','#ff6b6b'], ['#e67700','#ffd43b'],
+];
+const avatarColor = (name = '') => AVATAR_COLORS[name.charCodeAt(0) % AVATAR_COLORS.length];
+
+const modeVariant = (m = '') => {
+  const v = m.toLowerCase();
+  if (v.includes('online')) return 'badge-success';
+  if (v.includes('hybrid')) return 'badge-warn';
+  return 'badge-info';
+};
+
+const pageRange = (page, total) => {
+  if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
+  if (page <= 3) return [1, 2, 3, 4, 5];
+  if (page >= total - 2) return [total - 4, total - 3, total - 2, total - 1, total];
+  return [page - 2, page - 1, page, page + 1, page + 2];
+};
+
+/* ── Component ── */
 const TrainerList = () => {
   const { isAdmin, isManager } = useAuth();
-  const canManageTrainers = isAdmin || isManager;
+  const canManage = isAdmin || isManager;
 
-  const [trainers, setTrainers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [trainers, setTrainers]   = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [search, setSearch]       = useState('');
   const [showModal, setShowModal] = useState(false);
-  const [editingTrainer, setEditingTrainer] = useState(null);
-  const [formData, setFormData] = useState({
+  const [editing, setEditing]     = useState(null);
+  const [formData, setFormData]   = useState({
     name: '', email: '', mobile: '', address: '', occupation: '',
     experience: '', batch_preferred: '', branch: '', training_mode: '', courses_handled: ''
   });
-  const [pagination, setPagination] = useState({
-    page: 1, total_pages: 1, total: 0, page_size: 10
-  });
+  const [pagination, setPagination] = useState({ page: 1, total_pages: 1, total: 0, page_size: 10 });
 
-  useEffect(() => {
-    loadTrainers(1);
-  }, [search]);
+  useEffect(() => { loadTrainers(1); }, [search]);
 
   const loadTrainers = async (page = 1) => {
     setLoading(true);
     try {
       const params = { page, page_size: pagination.page_size };
       if (search) params.search = search;
-      const response = await getTrainers(params);
-      setTrainers(response.data.results);
-      setPagination({
-        page: response.data.page,
-        total_pages: response.data.total_pages,
-        total: response.data.total,
-        page_size: response.data.page_size
-      });
-    } catch (error) {
-      toast.error('Failed to load trainers');
-    } finally {
-      setLoading(false);
-    }
+      const res = await getTrainers(params);
+      setTrainers(res.data.results);
+      setPagination({ page: res.data.page, total_pages: res.data.total_pages, total: res.data.total, page_size: res.data.page_size });
+    } catch { toast.error('Failed to load trainers'); }
+    finally { setLoading(false); }
   };
 
   const resetForm = () => {
-    setFormData({
-      name: '', email: '', mobile: '', address: '', occupation: '',
-      experience: '', batch_preferred: '', branch: '', training_mode: '', courses_handled: ''
-    });
-    setEditingTrainer(null);
+    setFormData({ name: '', email: '', mobile: '', address: '', occupation: '', experience: '', batch_preferred: '', branch: '', training_mode: '', courses_handled: '' });
+    setEditing(null);
   };
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
+  const handleChange = e => setFormData(p => ({ ...p, [e.target.name]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      if (editingTrainer) {
-        await updateTrainer(editingTrainer.id, formData);
-        toast.success('Trainer updated successfully');
-      } else {
-        await createTrainer(formData);
-        toast.success('Trainer added successfully');
-      }
-      setShowModal(false);
-      resetForm();
-      loadTrainers(pagination.page);
-    } catch (error) {
-      const errorMessage =
-        error.response?.data?.error ||
-        error.response?.data?.detail ||
-        (typeof error.response?.data === 'object'
-          ? Object.values(error.response.data).flat().join(' ')
-          : '') ||
-        'Failed to save trainer';
-      toast.error(errorMessage);
+      if (editing) { await updateTrainer(editing.id, formData); toast.success('Trainer updated'); }
+      else         { await createTrainer(formData);              toast.success('Trainer added'); }
+      setShowModal(false); resetForm(); loadTrainers(pagination.page);
+    } catch (err) {
+      const msg = err.response?.data?.error || err.response?.data?.detail ||
+        (typeof err.response?.data === 'object' ? Object.values(err.response.data).flat().join(' ') : '') || 'Failed to save';
+      toast.error(msg);
     }
   };
 
-  const handleEdit = (trainer) => {
-    if (!canManageTrainers) return;
-    setEditingTrainer(trainer);
-    setFormData({
-      name: trainer.name || '', email: trainer.email || '',
-      mobile: trainer.mobile || '', address: trainer.address || '',
-      occupation: trainer.occupation || '', experience: trainer.experience || '',
-      batch_preferred: trainer.batch_preferred || '', branch: trainer.branch || '',
-      training_mode: trainer.training_mode || '', courses_handled: trainer.courses_handled || ''
-    });
+  const handleEdit = (t) => {
+    if (!canManage) return;
+    setEditing(t);
+    setFormData({ name: t.name||'', email: t.email||'', mobile: t.mobile||'', address: t.address||'',
+      occupation: t.occupation||'', experience: t.experience||'', batch_preferred: t.batch_preferred||'',
+      branch: t.branch||'', training_mode: t.training_mode||'', courses_handled: t.courses_handled||'' });
     setShowModal(true);
   };
 
   const handleDelete = async (id, name) => {
-    if (!canManageTrainers) return;
-    if (window.confirm(`Delete trainer: ${name}?`)) {
-      try {
-        await deleteTrainer(id);
-        toast.success('Trainer deleted');
-        loadTrainers(pagination.page);
-      } catch {
-        toast.error('Failed to delete trainer');
-      }
-    }
+    if (!canManage) return;
+    if (!window.confirm(`Delete trainer: ${name}?`)) return;
+    try { await deleteTrainer(id); toast.success('Trainer deleted'); loadTrainers(pagination.page); }
+    catch { toast.error('Failed to delete'); }
   };
 
-  if (loading && trainers.length === 0) {
-    return (
-      <Container className="d-flex justify-content-center align-items-center" style={{ height: '50vh' }}>
-        <Spinner animation="border" variant="primary" />
-      </Container>
-    );
-  }
+  if (loading && trainers.length === 0) return (
+    <div className="pro pro-loading">
+      <style>{PRO_STYLES}</style>
+      <div className="pro-spinner" />
+      <p>Loading trainers…</p>
+    </div>
+  );
 
   return (
-    <Container fluid className="py-4">
-      <Card className="shadow-lg border-0 rounded-4">
-        <Card.Header className="bg-gradient-primary text-white p-4 rounded-top-4">
-          <div className="d-flex justify-content-between align-items-center">
-            <h2 className="mb-0 fs-3">
-              <FaChalkboardTeacher className="me-2" /> Trainer Management
-            </h2>
-            {/* ✅ Admin + Manager + Intern — sabko Add button dikhega */}
-            {canManageTrainers && (
-              <Button variant="light" onClick={() => { resetForm(); setShowModal(true); }}>
-                <FaPlus className="me-2" /> Add Trainer
-              </Button>
-            )}
-          </div>
-        </Card.Header>
+    <div className="pro">
+      <style>{PRO_STYLES}</style>
 
-        <Card.Body className="p-4">
-          {/* Search */}
-          <Form onSubmit={(e) => { e.preventDefault(); loadTrainers(1); }} className="mb-4">
-            <div className="d-flex gap-2">
-              <Form.Control
-                type="text"
-                placeholder="Search by name, mobile or email..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="rounded-pill"
-              />
-              <Button type="submit" variant="primary" className="rounded-pill px-4">
-                <FaSearch /> Search
-              </Button>
-            </div>
-          </Form>
+      {/* Header */}
+      <div className="pro-header">
+        <div>
+          <div className="pro-eyebrow">People &amp; Training</div>
+          <h1 className="pro-title">Trainer Management</h1>
+          <p className="pro-subtitle">Manage and assign your training professionals</p>
+        </div>
+        {canManage && (
+          <button className="btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>
+            <FaPlus /> Add Trainer
+          </button>
+        )}
+      </div>
 
-          {/* Table */}
-          <div className="table-responsive">
-            <Table hover className="align-middle">
-              <thead className="bg-light">
-                <tr>
-                  <th>#</th>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Mobile</th>
-                  <th>Occupation</th>
-                  <th>Exp (Yrs)</th>
-                  <th>Batch</th>
-                  <th>Branch</th>
-                  <th>Mode</th>
-                  <th>Courses</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trainers.length === 0 ? (
-                  <tr>
-                    <td colSpan="11" className="text-center py-5">
-                      <FaChalkboardTeacher size={48} className="text-muted mb-3" />
-                      <br />
-                      <span className="text-muted">No trainers found</span>
+      {/* Stats */}
+      <div className="pro-stats">
+        <div className="stat-chip">Total Trainers <strong>{pagination.total}</strong></div>
+        <div className="stat-chip">Page <strong>{pagination.page}</strong> of <strong>{pagination.total_pages}</strong></div>
+      </div>
+
+      {/* Search */}
+      <form className="pro-search-bar" onSubmit={e => { e.preventDefault(); loadTrainers(1); }}>
+        <div className="pro-input-wrap">
+          <FaSearch className="search-icon" />
+          <input className="pro-search-input" type="text" placeholder="Search by name, mobile or email…"
+            value={search} onChange={e => setSearch(e.target.value)} />
+        </div>
+        <button type="submit" className="btn-secondary">Search</button>
+      </form>
+
+      {/* Table */}
+      <div className="pro-card">
+        <div style={{ overflowX: 'auto' }}>
+          <table className="pro-table">
+            <thead>
+              <tr>
+                <th>#</th><th>Trainer</th><th>Mobile</th><th>Occupation</th>
+                <th>Exp</th><th>Batch</th><th>Branch</th><th>Mode</th><th>Courses</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {trainers.length === 0 ? (
+                <tr><td colSpan="10">
+                  <div className="pro-empty"><FaChalkboardTeacher /><p>No trainers found</p></div>
+                </td></tr>
+              ) : trainers.map((t, i) => {
+                const [bg1, bg2] = avatarColor(t.name);
+                return (
+                  <tr key={t.id}>
+                    <td style={{ color: 'var(--muted)', fontSize: 12, width: 40 }}>
+                      {(pagination.page - 1) * pagination.page_size + i + 1}
+                    </td>
+                    <td>
+                      <div className="pro-name-cell">
+                        <div className="pro-avatar" style={{ background: `linear-gradient(135deg, ${bg1}, ${bg2})` }}>
+                          {initials(t.name)}
+                        </div>
+                        <div>
+                          <div className="pro-name">{t.name}</div>
+                          <div className="pro-name-sub">{t.email || '—'}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{ color: 'var(--sub)', fontSize: 13 }}>{t.mobile || '—'}</td>
+                    <td style={{ color: 'var(--sub)', fontSize: 13 }}>{t.occupation || '—'}</td>
+                    <td style={{ textAlign: 'center' }}>
+                      <strong>{t.experience ?? 0}</strong>
+                      <span style={{ color: 'var(--muted)', fontSize: 11 }}> yr</span>
+                    </td>
+                    <td style={{ color: 'var(--sub)', fontSize: 13 }}>{t.batch_preferred || '—'}</td>
+                    <td style={{ color: 'var(--sub)', fontSize: 13 }}>{t.branch || '—'}</td>
+                    <td>
+                      {t.training_mode
+                        ? <span className={`badge ${modeVariant(t.training_mode)}`}>{t.training_mode}</span>
+                        : <span style={{ color: 'var(--muted)' }}>—</span>}
+                    </td>
+                    <td style={{ color: 'var(--sub)', fontSize: 12, maxWidth: 140 }}>
+                      {t.courses_handled
+                        ? t.courses_handled.length > 22 ? t.courses_handled.slice(0, 22) + '…' : t.courses_handled
+                        : '—'}
+                    </td>
+                    <td>
+                      <div className="pro-actions">
+                        <Link className="btn-act view" to={`/trainers/${t.id}`} title="View"><FaEye /></Link>
+                        {canManage && <button className="btn-act edit" onClick={() => handleEdit(t)} title="Edit"><FaEdit /></button>}
+                        {canManage && <button className="btn-act del" onClick={() => handleDelete(t.id, t.name)} title="Delete"><FaTrash /></button>}
+                      </div>
                     </td>
                   </tr>
-                ) : (
-                  trainers.map((trainer, idx) => (
-                    <tr key={trainer.id}>
-                      <td>{(pagination.page - 1) * pagination.page_size + idx + 1}</td>
-                      <td><strong>{trainer.name}</strong></td>
-                      <td>{trainer.email || '-'}</td>
-                      <td>{trainer.mobile || '-'}</td>
-                      <td>{trainer.occupation || '-'}</td>
-                      <td className="text-center">{trainer.experience || 0}</td>
-                      <td>{trainer.batch_preferred || '-'}</td>
-                      <td>{trainer.branch || '-'}</td>
-                      <td>{trainer.training_mode || '-'}</td>
-                      <td>
-                        {trainer.courses_handled
-                          ? trainer.courses_handled.length > 20
-                            ? trainer.courses_handled.substring(0, 20) + '...'
-                            : trainer.courses_handled
-                          : '-'}
-                      </td>
-                      <td className="text-nowrap">
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
-                        {/* ✅ View — sabko */}
-                        <Button
-                          variant="info" size="sm"
-                          as={Link} to={`/trainers/${trainer.id}`}
-                          className="me-1"
-                        >
-                          <FaEye /> View
-                        </Button>
-
-                        {/* ✅ Edit — sirf Admin */}
-                        {canManageTrainers && (
-                          <Button
-                            variant="warning" size="sm"
-                            className="me-1"
-                            onClick={() => handleEdit(trainer)}
-                          >
-                            <FaEdit /> Edit
-                          </Button>
-                        )}
-
-                        {/* ✅ Delete — sirf Admin */}
-                        {canManageTrainers && (
-                          <Button
-                            variant="danger" size="sm"
-                            onClick={() => handleDelete(trainer.id, trainer.name)}
-                          >
-                            <FaTrash /> Delete
-                          </Button>
-                        )}
-
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </Table>
-          </div>
-
-          {/* Pagination */}
-          {pagination.total_pages > 1 && (
-            <div className="d-flex justify-content-between align-items-center mt-3">
-              <small className="text-muted">
-                Showing {((pagination.page - 1) * pagination.page_size) + 1}–
-                {Math.min(pagination.page * pagination.page_size, pagination.total)} of {pagination.total} trainers
-              </small>
-              <Pagination>
-                <Pagination.Prev
-                  onClick={() => loadTrainers(pagination.page - 1)}
-                  disabled={pagination.page === 1}
-                />
-                {[...Array(Math.min(5, pagination.total_pages))].map((_, i) => {
-                  let pageNum;
-                  if (pagination.total_pages <= 5) pageNum = i + 1;
-                  else if (pagination.page <= 3) pageNum = i + 1;
-                  else if (pagination.page >= pagination.total_pages - 2) pageNum = pagination.total_pages - 4 + i;
-                  else pageNum = pagination.page - 2 + i;
-                  return (
-                    <Pagination.Item
-                      key={pageNum}
-                      active={pageNum === pagination.page}
-                      onClick={() => loadTrainers(pageNum)}
-                    >
-                      {pageNum}
-                    </Pagination.Item>
-                  );
-                })}
-                <Pagination.Next
-                  onClick={() => loadTrainers(pagination.page + 1)}
-                  disabled={pagination.page === pagination.total_pages}
-                />
-              </Pagination>
+        {pagination.total_pages > 1 && (
+          <div className="pro-footer">
+            <span className="pro-count">
+              Showing {(pagination.page - 1) * pagination.page_size + 1}–
+              {Math.min(pagination.page * pagination.page_size, pagination.total)} of {pagination.total}
+            </span>
+            <div className="pro-pages">
+              <button className="pg-btn" onClick={() => loadTrainers(pagination.page - 1)} disabled={pagination.page === 1}>‹</button>
+              {pageRange(pagination.page, pagination.total_pages).map(p => (
+                <button key={p} className={`pg-btn ${p === pagination.page ? 'active' : ''}`} onClick={() => loadTrainers(p)}>{p}</button>
+              ))}
+              <button className="pg-btn" onClick={() => loadTrainers(pagination.page + 1)} disabled={pagination.page === pagination.total_pages}>›</button>
             </div>
-          )}
-        </Card.Body>
-      </Card>
+          </div>
+        )}
+      </div>
 
-      {/* Add / Edit Modal */}
-      <Modal show={showModal} onHide={() => { setShowModal(false); resetForm(); }} size="lg" centered>
-        <Modal.Header closeButton className="bg-primary text-white">
-          <Modal.Title>
-            {editingTrainer ? <><FaEdit /> Edit Trainer</> : <><FaPlus /> Add New Trainer</>}
-          </Modal.Title>
-        </Modal.Header>
-        <Form onSubmit={handleSubmit}>
-          <Modal.Body>
-            <Row className="g-3">
-              <Col md={6}>
-                <Form.Group>
-                  <Form.Label>Full Name <span className="text-danger">*</span></Form.Label>
-                  <Form.Control name="name" value={formData.name} onChange={handleChange} required />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group>
-                  <Form.Label>Email Address</Form.Label>
-                  <Form.Control type="email" name="email" value={formData.email} onChange={handleChange} />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group>
-                  <Form.Label>Mobile <span className="text-danger">*</span></Form.Label>
-                  <Form.Control type="tel" name="mobile" value={formData.mobile} onChange={handleChange} required />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group>
-                  <Form.Label>Address</Form.Label>
-                  <Form.Control name="address" value={formData.address} onChange={handleChange} />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group>
-                  <Form.Label>Occupation</Form.Label>
-                  <Form.Control name="occupation" value={formData.occupation} onChange={handleChange} />
-                </Form.Group>
-              </Col>
-              <Col md={3}>
-                <Form.Group>
-                  <Form.Label>Experience (Years)</Form.Label>
-                  <Form.Control type="number" name="experience" value={formData.experience} onChange={handleChange} min="0" step="0.5" />
-                </Form.Group>
-              </Col>
-              <Col md={3}>
-                <Form.Group>
-                  <Form.Label>Batch Preferred</Form.Label>
-                  <Form.Control name="batch_preferred" value={formData.batch_preferred} onChange={handleChange} />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group>
-                  <Form.Label>Branch</Form.Label>
-                  <Form.Control name="branch" value={formData.branch} onChange={handleChange} />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group>
-                  <Form.Label>Training Mode</Form.Label>
-                  <Form.Control name="training_mode" value={formData.training_mode} onChange={handleChange} />
-                </Form.Group>
-              </Col>
-              <Col md={12}>
-                <Form.Group>
-                  <Form.Label>Courses Handled</Form.Label>
-                  <Form.Control
-                    name="courses_handled" value={formData.courses_handled}
-                    onChange={handleChange} placeholder="e.g., Python, Java, Web Development"
-                  />
-                </Form.Group>
-              </Col>
-            </Row>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" onClick={() => { setShowModal(false); resetForm(); }}>Cancel</Button>
-            <Button variant="primary" type="submit">
-              {editingTrainer ? 'Update' : 'Save'} Trainer
-            </Button>
-          </Modal.Footer>
-        </Form>
-      </Modal>
-    </Container>
+      {/* Modal */}
+      {showModal && (
+        <div className="pro-overlay" onClick={e => { if (e.target.classList.contains('pro-overlay')) { setShowModal(false); resetForm(); } }}>
+          <div className="pro-modal">
+            <div className="pro-modal-header">
+              <h2 className="pro-modal-title">{editing ? 'Edit Trainer' : 'Add New Trainer'}</h2>
+              <button className="pro-modal-close" onClick={() => { setShowModal(false); resetForm(); }}>×</button>
+            </div>
+            <form onSubmit={handleSubmit}>
+              <div className="pro-modal-body">
+                <div className="pro-grid">
+                  <div className="pro-field">
+                    <label>Full Name <span className="req">*</span></label>
+                    <input className="pro-input" name="name" value={formData.name} onChange={handleChange} required />
+                  </div>
+                  <div className="pro-field">
+                    <label>Email Address</label>
+                    <input className="pro-input" type="email" name="email" value={formData.email} onChange={handleChange} />
+                  </div>
+                  <div className="pro-field">
+                    <label>Mobile <span className="req">*</span></label>
+                    <input className="pro-input" type="tel" name="mobile" value={formData.mobile} onChange={handleChange} required />
+                  </div>
+                  <div className="pro-field">
+                    <label>Address</label>
+                    <input className="pro-input" name="address" value={formData.address} onChange={handleChange} />
+                  </div>
+                  <div className="pro-field">
+                    <label>Occupation</label>
+                    <input className="pro-input" name="occupation" value={formData.occupation} onChange={handleChange} />
+                  </div>
+                  <div className="pro-field">
+                    <label>Experience (Years)</label>
+                    <input className="pro-input" type="number" name="experience" value={formData.experience} onChange={handleChange} min="0" step="0.5" />
+                  </div>
+                  <div className="pro-field">
+                    <label>Batch Preferred</label>
+                    <input className="pro-input" name="batch_preferred" value={formData.batch_preferred} onChange={handleChange} />
+                  </div>
+                  <div className="pro-field">
+                    <label>Branch</label>
+                    <input className="pro-input" name="branch" value={formData.branch} onChange={handleChange} />
+                  </div>
+                  <div className="pro-field">
+                    <label>Training Mode</label>
+                    <input className="pro-input" name="training_mode" value={formData.training_mode} onChange={handleChange} />
+                  </div>
+                  <div className="pro-field full">
+                    <label>Courses Handled</label>
+                    <input className="pro-input" name="courses_handled" value={formData.courses_handled} onChange={handleChange} placeholder="e.g. Python, Java, Web Development" />
+                  </div>
+                </div>
+              </div>
+              <div className="pro-modal-footer">
+                <button type="button" className="btn-ghost" onClick={() => { setShowModal(false); resetForm(); }}>Cancel</button>
+                <button type="submit" className="btn-primary">{editing ? 'Update Trainer' : 'Save Trainer'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 

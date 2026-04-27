@@ -1,228 +1,177 @@
+// src/pages/StudentList.jsx
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Container, Card, Table, Button, Form, Pagination, Spinner, Badge } from 'react-bootstrap';
-import { 
-  FaSearch, FaEdit, FaEye, FaPlus, FaHome,
-  FaUser, FaPhone, FaEnvelope, FaBook, FaMoneyBill
-} from 'react-icons/fa';
+import { FaSearch, FaEdit, FaEye, FaPlus, FaUser } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { getStudents } from '../services/api';
+import { PRO_STYLES } from './proStyles';
 
+/* ── helpers ── */
+const initials = (name = '') =>
+  name.trim().split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+
+const AVATAR_COLORS = [
+  ['#2f9e44','#8ce99a'], ['#3b5bdb','#748ffc'], ['#0c8599','#66d9e8'],
+  ['#862e9c','#cc5de8'], ['#c0392b','#ff6b6b'], ['#e67700','#ffd43b'],
+];
+const avatarColor = (name = '') => AVATAR_COLORS[name.charCodeAt(0) % AVATAR_COLORS.length];
+
+const formatPhone = (n) => {
+  if (!n) return '—';
+  const c = n.replace(/\D/g, '');
+  return c.length === 10 ? `+91 ${c.slice(0,5)} ${c.slice(5)}` : n;
+};
+
+const pageRange = (page, total) => {
+  if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
+  if (page <= 3) return [1, 2, 3, 4, 5];
+  if (page >= total - 2) return [total - 4, total - 3, total - 2, total - 1, total];
+  return [page - 2, page - 1, page, page + 1, page + 2];
+};
+
+/* ── Component ── */
 const StudentList = () => {
-  const [students, setStudents] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchMobile, setSearchMobile] = useState('');
-  const [pagination, setPagination] = useState({
-    page: 1,
-    total_pages: 1,
-    total: 0,
-    page_size: 10
-  });
+  const [students, setStudents]   = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [searchMobile, setSearch] = useState('');
+  const [pagination, setPagination] = useState({ page: 1, total_pages: 1, total: 0, page_size: 10 });
+
+  useEffect(() => { loadStudents(); }, []);
 
   const loadStudents = async (page = 1) => {
     setLoading(true);
     try {
       const params = { page, page_size: pagination.page_size };
-      if (searchMobile) {
-        params.mobile = searchMobile;
-      }
-      const response = await getStudents(params);
-      setStudents(response.data.results);
-      setPagination({
-        page: response.data.page,
-        total_pages: response.data.total_pages,
-        total: response.data.total,
-        page_size: response.data.page_size
-      });
-    } catch (error) {
-      console.error('Failed to load students:', error);
-      toast.error('Failed to load students');
-    } finally {
-      setLoading(false);
-    }
+      if (searchMobile) params.mobile = searchMobile;
+      const res = await getStudents(params);
+      setStudents(res.data.results);
+      setPagination({ page: res.data.page, total_pages: res.data.total_pages, total: res.data.total, page_size: res.data.page_size });
+    } catch { toast.error('Failed to load students'); }
+    finally { setLoading(false); }
   };
 
-  useEffect(() => {
-    loadStudents();
-  }, []);
-
-  const handleSearch = () => {
-    loadStudents(1);
-  };
-
-  const handlePageChange = (page) => {
-    loadStudents(page);
-  };
-
-  const formatPhoneNumber = (number) => {
-    if (!number) return 'N/A';
-    const cleaned = number.replace(/\D/g, '');
-    if (cleaned.length === 10) {
-      return `+91 ${cleaned.slice(0, 5)} ${cleaned.slice(5)}`;
-    }
-    return number;
-  };
-
-  const getFeeStatusBadge = (pendingFee) => {
-    if (pendingFee === 0) {
-      return <Badge bg="success">Paid</Badge>;
-    }
-    return <Badge bg="danger">₹{pendingFee} Pending</Badge>;
-  };
-
-  if (loading && students.length === 0) {
-    return (
-      <Container className="d-flex justify-content-center align-items-center" style={{ height: '50vh' }}>
-        <Spinner animation="border" variant="primary" />
-      </Container>
-    );
-  }
+  if (loading && students.length === 0) return (
+    <div className="pro pro-loading">
+      <style>{PRO_STYLES}</style>
+      <div className="pro-spinner" />
+      <p>Loading students…</p>
+    </div>
+  );
 
   return (
-    <Container className="py-4">
-      <Card className="shadow-lg border-0 rounded-4">
-        <Card.Header className="bg-gradient-primary text-white p-4 rounded-top-4">
-          <div className="d-flex justify-content-between align-items-center">
-            <h2 className="mb-0 fs-3">
-              <FaUser className="me-2" /> Student List
-            </h2>
-            <Link to="/students/register" className="btn btn-light">
-              <FaPlus className="me-2" /> Add New Student
-            </Link>
-          </div>
-        </Card.Header>
-        
-        <Card.Body className="p-4">
-          {/* Search Section */}
-          <div className="search-box mb-4 p-3 bg-light rounded-3">
-            <Form className="d-flex gap-2">
-              <Form.Control
-                type="text"
-                placeholder="Search by mobile number..."
-                value={searchMobile}
-                onChange={(e) => setSearchMobile(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
-              />
-              <Button variant="primary" onClick={handleSearch}>
-                <FaSearch /> Search
-              </Button>
-            </Form>
-          </div>
+    <div className="pro">
+      <style>{PRO_STYLES}</style>
 
-          {/* Student Table */}
-          <div className="table-responsive">
-            <Table hover className="align-middle">
-              <thead className="bg-light">
-                <tr>
-                  <th>Student ID</th>
-                  <th>Name</th>
-                  <th>Mobile</th>
-                  <th>Email</th>
-                  <th>Course</th>
-                  <th>Branch</th>
-                  <th>Total Fee</th>
-                  <th>Paid</th>
-                  <th>Pending</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {students.length === 0 ? (
-                  <tr>
-                    <td colSpan="10" className="text-center py-5">
-                      <FaUser size={48} className="text-muted mb-3" />
-                      <br />
-                      <span className="text-muted">No students found</span>
-                      <br />
-                      <Link to="/students/register" className="btn btn-primary btn-sm mt-3">
-                        Add first student
-                      </Link>
+      {/* Header */}
+      <div className="pro-header">
+        <div>
+          <div className="pro-eyebrow">Student Records</div>
+          <h1 className="pro-title">Student List</h1>
+          <p className="pro-subtitle">Browse, search and manage enrolled students</p>
+        </div>
+        <Link className="btn-primary" to="/students/register">
+          <FaPlus /> Add New Student
+        </Link>
+      </div>
+
+      {/* Stats */}
+      <div className="pro-stats">
+        <div className="stat-chip">Total Students <strong>{pagination.total}</strong></div>
+        <div className="stat-chip">Page <strong>{pagination.page}</strong> of <strong>{pagination.total_pages}</strong></div>
+      </div>
+
+      {/* Search */}
+      <form className="pro-search-bar" onSubmit={e => { e.preventDefault(); loadStudents(1); }}>
+        <div className="pro-input-wrap">
+          <FaSearch className="search-icon" />
+          <input className="pro-search-input" type="text" placeholder="Search by mobile number…"
+            value={searchMobile} onChange={e => setSearch(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && loadStudents(1)} />
+        </div>
+        <button type="submit" className="btn-secondary">Search</button>
+      </form>
+
+      {/* Table */}
+      <div className="pro-card">
+        <div style={{ overflowX: 'auto' }}>
+          <table className="pro-table">
+            <thead>
+              <tr>
+                <th>Student ID</th><th>Student</th><th>Mobile</th><th>Course</th>
+                <th>Branch</th><th>Total Fee</th><th>Paid</th><th>Pending</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {students.length === 0 ? (
+                <tr><td colSpan="9">
+                  <div className="pro-empty">
+                    <FaUser />
+                    <p>No students found</p>
+                    <Link to="/students/register" className="btn-primary" style={{ marginTop: 12, display: 'inline-flex' }}>
+                      <FaPlus /> Add First Student
+                    </Link>
+                  </div>
+                </td></tr>
+              ) : students.map(s => {
+                const [bg1, bg2] = avatarColor(s.name);
+                return (
+                  <tr key={s.id}>
+                    <td><span className="id-tag">{s.student_id}</span></td>
+                    <td>
+                      <div className="pro-name-cell">
+                        <div className="pro-avatar" style={{ background: `linear-gradient(135deg, ${bg1}, ${bg2})` }}>
+                          {initials(s.name)}
+                        </div>
+                        <div>
+                          <div className="pro-name">{s.name}</div>
+                          <div className="pro-name-sub">{s.email || '—'}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{ color: 'var(--sub)', fontSize: 13 }}>{formatPhone(s.mobile)}</td>
+                    <td style={{ color: 'var(--sub)', fontSize: 13 }}>{s.course || '—'}</td>
+                    <td style={{ color: 'var(--sub)', fontSize: 13 }}>{s.branch || '—'}</td>
+                    <td><span className="fee-total">₹{s.total_fee ?? 0}</span></td>
+                    <td><span className="fee-paid-text">₹{s.paid_fee ?? 0}</span></td>
+                    <td>
+                      {s.pending_fee > 0
+                        ? <span className="fee-pending-text">₹{s.pending_fee}</span>
+                        : <span className="badge badge-success">Paid</span>}
+                    </td>
+                    <td>
+                      <div className="pro-actions">
+                        <Link className="btn-act edit" to={`/students/edit/${s.id}`} title="Edit"><FaEdit /></Link>
+                        <Link className="btn-act view" to={`/students/view?search=${s.mobile}`} title="View"><FaEye /></Link>
+                      </div>
                     </td>
                   </tr>
-                ) : (
-                  students.map(student => (
-                    <tr key={student.id}>
-                      <td><code>{student.student_id}</code></td>
-                      <td><strong>{student.name}</strong></td>
-                      <td>{formatPhoneNumber(student.mobile)}</td>
-                      <td>{student.email || '-'}</td>
-                      <td>{student.course}</td>
-                      <td>{student.branch}</td>
-                      <td>₹{student.total_fee}</td>
-                      <td className="text-success">₹{student.paid_fee}</td>
-                      <td>
-                        {student.pending_fee > 0 ? (
-                          <span className="text-danger fw-bold">₹{student.pending_fee}</span>
-                        ) : (
-                          <Badge bg="success">Paid</Badge>
-                        )}
-                      </td>
-                      <td>
-                        <Link to={`/students/edit/${student.id}`} className="btn btn-sm btn-primary me-1">
-                          <FaEdit /> Edit
-                        </Link>
-                        <Link to={`/students/view?search=${student.mobile}`} className="btn btn-sm btn-info">
-                          <FaEye /> View
-                        </Link>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </Table>
-          </div>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
-          {/* Pagination */}
-          {pagination.total_pages > 1 && (
-            <div className="d-flex justify-content-between align-items-center mt-3">
-              <div>
-                <small className="text-muted">
-                  Showing {((pagination.page - 1) * pagination.page_size) + 1} - 
-                  {Math.min(pagination.page * pagination.page_size, pagination.total)} of {pagination.total} entries
-                </small>
-              </div>
-              <Pagination>
-                <Pagination.Prev 
-                  onClick={() => handlePageChange(pagination.page - 1)}
-                  disabled={pagination.page === 1}
-                />
-                {[...Array(Math.min(5, pagination.total_pages))].map((_, i) => {
-                  let pageNum;
-                  if (pagination.total_pages <= 5) {
-                    pageNum = i + 1;
-                  } else if (pagination.page <= 3) {
-                    pageNum = i + 1;
-                  } else if (pagination.page >= pagination.total_pages - 2) {
-                    pageNum = pagination.total_pages - 4 + i;
-                  } else {
-                    pageNum = pagination.page - 2 + i;
-                  }
-                  return (
-                    <Pagination.Item
-                      key={pageNum}
-                      active={pageNum === pagination.page}
-                      onClick={() => handlePageChange(pageNum)}
-                    >
-                      {pageNum}
-                    </Pagination.Item>
-                  );
-                })}
-                <Pagination.Next 
-                  onClick={() => handlePageChange(pagination.page + 1)}
-                  disabled={pagination.page === pagination.total_pages}
-                />
-              </Pagination>
+        {pagination.total_pages > 1 && (
+          <div className="pro-footer">
+            <span className="pro-count">
+              Showing {(pagination.page - 1) * pagination.page_size + 1}–
+              {Math.min(pagination.page * pagination.page_size, pagination.total)} of {pagination.total} students
+            </span>
+            <div className="pro-pages">
+              <button className="pg-btn" onClick={() => loadStudents(pagination.page - 1)} disabled={pagination.page === 1}>‹</button>
+              {pageRange(pagination.page, pagination.total_pages).map(p => (
+                <button key={p} className={`pg-btn ${p === pagination.page ? 'active' : ''}`} onClick={() => loadStudents(p)}>{p}</button>
+              ))}
+              <button className="pg-btn" onClick={() => loadStudents(pagination.page + 1)} disabled={pagination.page === pagination.total_pages}>›</button>
             </div>
-          )}
-
-          <div className="mt-3">
-            <Link to="/" className="btn btn-secondary">
-              <FaHome className="me-2" /> Back to Home
-            </Link>
           </div>
-        </Card.Body>
-      </Card>
-    </Container>
+        )}
+      </div>
+
+      <div style={{ marginTop: 20 }}>
+        <Link to="/" className="btn-ghost"><span>← Back to Home</span></Link>
+      </div>
+    </div>
   );
 };
 

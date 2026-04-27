@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Card, Table, Button, Form, Row, Col, Badge, InputGroup, Spinner, Modal } from 'react-bootstrap';
+import { Container, Card, Table, Button, Form, Row, Col, Badge, InputGroup, Spinner, Modal, Pagination } from 'react-bootstrap';
 import {
   FaPhone, FaSync, FaSearch, FaCalendarAlt, FaClock,
   FaMobile, FaFire, FaSnowflake, FaChartLine, FaDownload,
@@ -117,9 +117,8 @@ const QuickEnquiryForm = ({ mobile, date, onClose }) => {
   );
 };
 
-
 // ============================================================
-// Main CallLog Component
+// Main CallLog Component with Pagination
 // ============================================================
 const CallLog = () => {
   const [callLogs, setCallLogs]       = useState([]);
@@ -133,6 +132,10 @@ const CallLog = () => {
   const [showEnquiryModal, setShowEnquiryModal] = useState(false);
   const [prefilledData, setPrefilledData] = useState({ mobile: '', date: '' });
 
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 20;
+
   const loadCallLogs = async () => {
     setLoading(true);
     try {
@@ -140,6 +143,7 @@ const CallLog = () => {
       setCallLogs(response.data);
       setFilteredLogs(response.data);
       calculateStats(response.data);
+      setCurrentPage(1); // reset to first page on new data
     } catch {
       toast.error('Failed to load call logs');
     } finally {
@@ -211,7 +215,7 @@ const CallLog = () => {
     setShowEnquiryModal(true);
   };
 
-  // Filters
+  // Apply filters (same as before)
   useEffect(() => {
     let filtered = [...callLogs];
     if (searchTerm)
@@ -227,11 +231,25 @@ const CallLog = () => {
     if (typeFilter !== 'all')
       filtered = filtered.filter(l => (l.call_type || 'unknown') === typeFilter);
     setFilteredLogs(filtered);
+    setCurrentPage(1); // reset to first page when filters change
   }, [searchTerm, dateFilter, statusFilter, typeFilter, callLogs]);
+
+  // Pagination logic
+  const totalPages = Math.ceil(filteredLogs.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const endIndex = startIndex + itemsPerPage;
+  const currentItems = filteredLogs.slice(startIndex, endIndex);
+
+  const goToPage = (page) => {
+    if (page >= 1 && page <= totalPages) {
+      setCurrentPage(page);
+    }
+  };
 
   const clearFilters = () => {
     setSearchTerm(''); setDateFilter('');
     setStatusFilter('all'); setTypeFilter('all');
+    setCurrentPage(1);
   };
 
   const exportToCSV = () => {
@@ -369,7 +387,7 @@ const CallLog = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredLogs.length === 0 ? (
+                {currentItems.length === 0 ? (
                   <tr>
                     <td colSpan="9" className="text-center py-5 text-muted">
                       <FaPhone size={40} className="mb-2 d-block mx-auto" />
@@ -377,7 +395,7 @@ const CallLog = () => {
                     </td>
                   </tr>
                 ) : (
-                  filteredLogs.map((log, idx) => {
+                  currentItems.map((log, idx) => {
                     const s = getCallStatus(log.call_date);
                     return (
                       <tr key={idx} style={{ backgroundColor: s.bg }}>
@@ -494,12 +512,45 @@ const CallLog = () => {
               </tbody>
             </Table>
           </div>
+
+          {/* Pagination Controls */}
           {filteredLogs.length > 0 && (
-            <div className="px-3 py-2 text-muted" style={{ fontSize: 12 }}>
-              Showing {filteredLogs.length} of {callLogs.length} calls
-              {statusFilter !== 'all' && ` • Status: ${statusFilter}`}
-              {typeFilter !== 'all' && ` • Type: ${typeFilter}`}
-              {dateFilter && ` • Date: ${dateFilter}`}
+            <div className="d-flex justify-content-between align-items-center px-3 py-2 border-top">
+              <div className="text-muted" style={{ fontSize: 12 }}>
+                Showing {startIndex + 1} to {Math.min(endIndex, filteredLogs.length)} of {filteredLogs.length} calls
+                {statusFilter !== 'all' && ` • Status: ${statusFilter}`}
+                {typeFilter !== 'all' && ` • Type: ${typeFilter}`}
+                {dateFilter && ` • Date: ${dateFilter}`}
+              </div>
+              <Pagination size="sm" className="mb-0">
+                <Pagination.First onClick={() => goToPage(1)} disabled={currentPage === 1} />
+                <Pagination.Prev onClick={() => goToPage(currentPage - 1)} disabled={currentPage === 1} />
+                
+                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                  let pageNum;
+                  if (totalPages <= 5) {
+                    pageNum = i + 1;
+                  } else if (currentPage <= 3) {
+                    pageNum = i + 1;
+                  } else if (currentPage >= totalPages - 2) {
+                    pageNum = totalPages - 4 + i;
+                  } else {
+                    pageNum = currentPage - 2 + i;
+                  }
+                  return (
+                    <Pagination.Item
+                      key={pageNum}
+                      active={pageNum === currentPage}
+                      onClick={() => goToPage(pageNum)}
+                    >
+                      {pageNum}
+                    </Pagination.Item>
+                  );
+                })}
+                
+                <Pagination.Next onClick={() => goToPage(currentPage + 1)} disabled={currentPage === totalPages} />
+                <Pagination.Last onClick={() => goToPage(totalPages)} disabled={currentPage === totalPages} />
+              </Pagination>
             </div>
           )}
         </Card.Body>
