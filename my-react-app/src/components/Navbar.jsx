@@ -1,282 +1,418 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Navbar as BootstrapNavbar, Nav, NavDropdown, Container } from 'react-bootstrap';
 import {
-  FaHome, FaListAlt, FaChalkboardTeacher, FaCogs,
-  FaUserCircle, FaPhone, FaSignOutAlt, FaUserPlus,
-  FaUserGraduate, FaUsers, FaChevronDown
+  FaHome, FaListAlt, FaChalkboardTeacher, FaCogs, FaUserCircle,
+  FaPhone, FaSignOutAlt, FaUserPlus, FaUserGraduate, FaUsers,
+  FaChevronDown, FaBell, FaBars, FaTimes, FaCalendarAlt
 } from 'react-icons/fa';
 
+/* ─── tiny hook: close dropdown on outside click ─── */
+const useOutsideClick = (ref, cb) => {
+  useEffect(() => {
+    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) cb(); };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [ref, cb]);
+};
+
+/* ─── Dropdown wrapper ─── */
+const NavDropdownCustom = ({ trigger, children }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef();
+  useOutsideClick(ref, () => setOpen(false));
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <div onClick={() => setOpen(p => !p)}>{trigger(open)}</div>
+      {open && (
+        <div style={DD.menu} onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const DDItem = ({ to, icon, children }) => (
+  <Link to={to} style={DD.item}
+    onMouseEnter={e => e.currentTarget.style.background = '#eef2ff'}
+    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+    <span style={{ color: '#6366f1', fontSize: 12 }}>{icon}</span>
+    {children}
+  </Link>
+);
+
+const DDivider = () => <div style={{ height: 1, background: '#f3f4f6', margin: '4px 8px' }} />;
+
+/* ═══════════════════════════════════════════════
+   MAIN NAVBAR
+═══════════════════════════════════════════════ */
 const Navbar = () => {
   const { user, logout, isAdmin, isIntern } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userRef = useRef();
+  useOutsideClick(userRef, () => setUserMenuOpen(false));
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
-
+  const handleLogout = () => { logout(); navigate('/login'); };
   const isActive = (path) => location.pathname === path;
-
   if (!user) return null;
 
-  // Intern cannot see Student Register dropdown
   const canSeeStudentRegister = !isIntern;
-
-  // Only Admin can see Master dropdown
   const canSeeMaster = isAdmin;
+  const roleLabel = isAdmin ? 'Admin' : user.is_staff ? 'Manager' : 'Intern';
+  const roleColors = { Admin: ['#fef3c7', '#92400e'], Manager: ['#ede9fe', '#5b21b6'], Intern: ['#f0fdf4', '#166534'] };
+  const [roleBg, roleText] = roleColors[roleLabel] || roleColors.Intern;
+  const avatarLetter = user.username?.charAt(0).toUpperCase();
+  const avatarColor = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6'][
+    (user.username?.charCodeAt(0) || 0) % 5
+  ];
 
   return (
     <>
       <style>{`
-        .lt-navbar {
-          background: linear-gradient(135deg, #1a56db 0%, #1e429f 100%);
-          padding: 0 1.5rem;
-          height: 62px;
-          display: flex;
-          align-items: center;
-          box-shadow: 0 2px 12px rgba(0,0,0,0.18);
-          position: sticky;
-          top: 0;
-          z-index: 1050;
-          overflow: visible;
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        .lmt-nav * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif; }
+        .lmt-nav a { text-decoration: none !important; }
+        .lmt-nav { position: sticky; top: 0; z-index: 1050; }
+
+        .lmt-navlink {
+          display: flex; align-items: center; gap: 6px;
+          padding: 6px 14px; border-radius: 8px; cursor: pointer;
+          font-size: 13px; font-weight: 500; color: #6b7280;
+          transition: all 0.18s; white-space: nowrap; border: none;
+          background: transparent; text-decoration: none;
+          position: relative;
         }
-        .lt-navbar .navbar-brand {
-          font-size: 1.2rem;
-          font-weight: 700;
-          letter-spacing: 0.3px;
-          margin-right: 2rem;
-          text-decoration: none;
+        .lmt-navlink:hover { color: #111827; background: #f3f4f6; }
+        .lmt-navlink.active {
+          color: #2563eb; font-weight: 600; background: #eff6ff;
         }
-        .lt-navbar .nav-link {
-          color: rgba(255,255,255,0.82) !important;
-          font-size: 0.875rem;
-          font-weight: 500;
-          padding: 0.4rem 0.85rem !important;
-          border-radius: 7px;
-          transition: background 0.18s, color 0.18s;
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          white-space: nowrap;
-          text-decoration: none;
+        .lmt-navlink.active::after {
+          content: '';
+          position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%);
+          width: 20px; height: 3px; border-radius: 2px;
+          background: #2563eb;
         }
-        .lt-navbar .nav-link:hover,
-        .lt-navbar .nav-link.active-link {
-          background: rgba(255,255,255,0.14);
-          color: #fff !important;
-        }
-        .lt-navbar .nav-link svg { font-size: 13px; flex-shrink: 0; }
-        .lt-navbar .dropdown-menu {
-          background: #fff;
-          border: none;
-          border-radius: 10px;
-          box-shadow: 0 8px 28px rgba(0,0,0,0.13);
-          padding: 6px;
-          min-width: 190px;
-          margin-top: 6px !important;
-          z-index: 9999 !important;
-        }
-        .lt-navbar .dropdown-item {
-          font-size: 0.855rem;
-          font-weight: 500;
-          color: #374151;
-          border-radius: 6px;
-          padding: 0.52rem 0.9rem;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          transition: background 0.15s;
-          text-decoration: none;
-        }
-        .lt-navbar .dropdown-item svg { font-size: 13px; color: #6366f1; }
-        .lt-navbar .dropdown-item:hover { background: #eef2ff; color: #4338ca; }
-        .lt-navbar .dropdown-item:hover svg { color: #4338ca; }
-        .lt-navbar .dropdown-divider { margin: 4px 8px; border-color: #e5e7eb; }
-        .lt-navbar .dropdown.show > .nav-link {
-          background: rgba(255,255,255,0.18);
-          color: #fff !important;
-        }
-        .lt-user-pill {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          background: rgba(255,255,255,0.12);
-          border-radius: 20px;
-          padding: 5px 12px 5px 8px;
-          color: #fff;
-          font-size: 0.8rem;
-          font-weight: 500;
-        }
-        .lt-user-pill .avatar {
-          width: 26px; height: 26px; border-radius: 50%;
-          background: rgba(255,255,255,0.25);
+        .lmt-navlink svg { font-size: 13px; flex-shrink: 0; }
+
+        .lmt-bell {
+          position: relative; width: 36px; height: 36px;
+          border-radius: 10px; background: #f9fafb;
+          border: 1.5px solid #e5e7eb; cursor: pointer;
           display: flex; align-items: center; justify-content: center;
-          font-size: 11px; font-weight: 700; color: #fff; flex-shrink: 0;
+          color: #6b7280; font-size: 15px; transition: all 0.2s;
+          flex-shrink: 0;
         }
-        .lt-role-badge {
-          font-size: 0.65rem;
-          font-weight: 600;
-          padding: 2px 7px;
-          border-radius: 10px;
-          text-transform: uppercase;
-          letter-spacing: 0.4px;
+        .lmt-bell:hover { background: #eff6ff; border-color: #93c5fd; color: #2563eb; }
+        .lmt-bell .dot {
+          position: absolute; top: 6px; right: 6px;
+          width: 7px; height: 7px; border-radius: 50%;
+          background: #ef4444; border: 1.5px solid #fff;
         }
-        .lt-role-badge.admin   { background: #fbbf24; color: #1e3a8a; }
-        .lt-role-badge.manager { background: rgba(255,255,255,0.25); color: #fff; }
-        .lt-role-badge.intern  { background: rgba(255,255,255,0.15); color: rgba(255,255,255,0.8); }
-        .lt-logout-btn {
-          background: rgba(255,255,255,0.1) !important;
-          border: 1px solid rgba(255,255,255,0.22) !important;
-          color: rgba(255,255,255,0.88) !important;
-          font-size: 0.8rem !important;
-          font-weight: 500 !important;
-          padding: 5px 12px !important;
-          border-radius: 7px !important;
-          display: flex !important; align-items: center !important; gap: 6px !important;
-          transition: background 0.18s, border-color 0.18s !important;
-          cursor: pointer;
+
+        /* Direct logout button (visible without dropdown) */
+        .lmt-logout-btn {
+          width: 36px; height: 36px;
+          border-radius: 10px; background: #f9fafb;
+          border: 1.5px solid #e5e7eb; cursor: pointer;
+          display: flex; align-items: center; justify-content: center;
+          color: #dc2626; font-size: 15px; transition: all 0.2s;
+          flex-shrink: 0;
         }
-        .lt-logout-btn:hover {
-          background: rgba(255,255,255,0.2) !important;
-          border-color: rgba(255,255,255,0.4) !important;
-          color: #fff !important;
+        .lmt-logout-btn:hover { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+
+        .lmt-avatar-btn {
+          display: flex; align-items: center; gap: 8px;
+          background: #f9fafb; border: 1.5px solid #e5e7eb;
+          border-radius: 10px; padding: 5px 10px 5px 5px;
+          cursor: pointer; transition: all 0.2s; flex-shrink: 0;
         }
-        .lt-divider {
-          width: 1px; height: 22px;
-          background: rgba(255,255,255,0.2);
-          margin: 0 0.5rem; flex-shrink: 0;
+        .lmt-avatar-btn:hover { border-color: #93c5fd; background: #eff6ff; }
+        .lmt-avatar-circle {
+          width: 28px; height: 28px; border-radius: 8px;
+          display: flex; align-items: center; justify-content: center;
+          font-size: 12px; font-weight: 800; color: #fff;
+          flex-shrink: 0;
         }
-        .lt-navbar .navbar-toggler { border-color: rgba(255,255,255,0.3); padding: 4px 8px; }
-        .lt-navbar .navbar-toggler-icon {
-          background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(255,255,255,0.85)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+
+        .lmt-user-menu {
+          position: absolute; top: calc(100% + 8px); right: 0;
+          background: #fff; border: 1px solid #e5e7eb;
+          border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.10);
+          min-width: 200px; padding: 6px; z-index: 9999;
+          animation: fadeDown 0.15s ease;
         }
-        @media (max-width: 991px) {
-          .lt-navbar { height: auto; padding: 0.6rem 1rem; }
-          .lt-navbar .navbar-collapse { padding: 0.5rem 0; }
-          .lt-navbar .nav-link { padding: 0.45rem 0.6rem !important; }
-          .lt-navbar .dropdown-menu {
-            box-shadow: none;
-            border: 1px solid rgba(255,255,255,0.15) !important;
-            background: rgba(30,50,120,0.6) !important;
-          }
-          .lt-navbar .dropdown-item { color: rgba(255,255,255,0.88); }
-          .lt-navbar .dropdown-item:hover { background: rgba(255,255,255,0.12); color: #fff; }
-          .lt-navbar .dropdown-item svg { color: rgba(255,255,255,0.7); }
-          .lt-user-pill { margin: 0.4rem 0; }
-          .lt-logout-btn { margin-top: 0.4rem; }
+        @keyframes fadeDown {
+          from { opacity: 0; transform: translateY(-6px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .lmt-user-menu-item {
+          display: flex; align-items: center; gap: 10px;
+          padding: 8px 12px; border-radius: 8px; cursor: pointer;
+          font-size: 13px; font-weight: 500; color: #374151;
+          transition: background 0.15s; border: none; background: transparent;
+          width: 100%; text-align: left;
+        }
+        .lmt-user-menu-item:hover { background: #f3f4f6; }
+        .lmt-user-menu-item.danger { color: #dc2626; }
+        .lmt-user-menu-item.danger:hover { background: #fef2f2; }
+
+        /* mobile menu */
+        .lmt-mobile-nav {
+          background: #fff; border-top: 1px solid #f3f4f6;
+          padding: 12px 16px; display: flex; flex-direction: column; gap: 2px;
+          box-shadow: 0 8px 20px rgba(0,0,0,0.07);
+          animation: slideDown 0.2s ease;
+        }
+        @keyframes slideDown {
+          from { opacity: 0; transform: translateY(-8px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .lmt-mobile-link {
+          display: flex; align-items: center; gap: 10px;
+          padding: 10px 14px; border-radius: 10px; font-size: 13.5px;
+          font-weight: 500; color: #374151; cursor: pointer;
+          transition: all 0.15s; border: none; background: transparent;
+          width: 100%; text-align: left; text-decoration: none;
+        }
+        .lmt-mobile-link:hover, .lmt-mobile-link.active {
+          background: #eff6ff; color: #2563eb;
+        }
+        .lmt-mobile-link svg { color: #6366f1; font-size: 14px; }
+        .lmt-mobile-sub {
+          margin-left: 24px; padding-left: 12px;
+          border-left: 2px solid #e0e7ff;
+          display: flex; flex-direction: column; gap: 2px;
+          margin-top: 2px;
+        }
+
+        @media (max-width: 767px) {
+          .lmt-desktop-nav { display: none !important; }
+        }
+        @media (min-width: 768px) {
+          .lmt-hamburger { display: none !important; }
+          .lmt-mobile-nav { display: none !important; }
         }
       `}</style>
 
-      <BootstrapNavbar expand="lg" className="lt-navbar" style={{ overflow: 'visible' }}>
-        <Container fluid className="px-0" style={{ overflow: 'visible' }}>
+      <div className="lmt-nav">
+        {/* ── MAIN BAR ── */}
+        <div style={N.bar}>
+          {/* Brand */}
+          <Link to="/" style={N.brand}>
+            <div style={N.brandIcon}>L</div>
+            <span>
+              <span style={{ color: '#111827', fontWeight: 800 }}>Learnmore</span>
+              <span style={{ color: '#2563eb', fontWeight: 700 }}> Technologies</span>
+            </span>
+          </Link>
 
-          <BootstrapNavbar.Brand as={Link} to="/">
-            <span style={{ color: '#fff' }}>Learnmore</span>
-            <span style={{ color: '#fbbf24' }}> Technologies</span>
-          </BootstrapNavbar.Brand>
+          {/* Desktop Nav Links */}
+          <nav className="lmt-desktop-nav" style={N.navLinks}>
+            <Link to="/" className={`lmt-navlink${isActive('/') ? ' active' : ''}`}>
+              <FaHome /> Home
+            </Link>
 
-          <BootstrapNavbar.Toggle aria-controls="lt-navbar-nav" />
+            <Link to="/enquiries" className={`lmt-navlink${isActive('/enquiries') ? ' active' : ''}`}>
+              <FaListAlt /> Enquiry
+            </Link>
 
-          <BootstrapNavbar.Collapse id="lt-navbar-nav" style={{ overflow: 'visible' }}>
-            <Nav className="me-auto align-items-lg-center" style={{ gap: '2px' }}>
+            {canSeeStudentRegister && (
+              <NavDropdownCustom
+                trigger={(open) => (
+                  <div className={`lmt-navlink${location.pathname.includes('/students') ? ' active' : ''}`}
+                    style={{ userSelect: 'none' }}>
+                    <FaUserGraduate /> Student Register
+                    <FaChevronDown style={{ fontSize: 9, opacity: 0.6, marginLeft: 2, transform: open ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform 0.2s' }} />
+                  </div>
+                )}>
+                <DDItem to="/students/register" icon={<FaUserGraduate />}>Register Student</DDItem>
+                <DDItem to="/students/view" icon={<FaUserCircle />}>View Student</DDItem>
+                <DDItem to="/students/list" icon={<FaListAlt />}>List Student</DDItem>
+              </NavDropdownCustom>
+            )}
 
-              <Nav.Link as={Link} to="/" className={isActive('/') ? 'active-link' : ''}>
-                <FaHome /> Home
-              </Nav.Link>
+            <Link to="/attendance" className={`lmt-navlink${isActive('/attendance') ? ' active' : ''}`}>
+              <FaCalendarAlt /> Attendance
+            </Link>
 
-              <Nav.Link as={Link} to="/enquiries" className={isActive('/enquiries') ? 'active-link' : ''}>
-                <FaListAlt /> Enquiry
-              </Nav.Link>
+            <Link to="/trainers" className={`lmt-navlink${isActive('/trainers') ? ' active' : ''}`}>
+              <FaChalkboardTeacher /> Trainer
+            </Link>
 
-              {/* Hidden for Intern */}
-              {canSeeStudentRegister && (
-                <NavDropdown
-                  title={
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <FaUserGraduate /> Student Register
-                      <FaChevronDown style={{ fontSize: '10px', opacity: 0.7 }} />
-                    </span>
-                  }
-                  id="student-dropdown"
-                  renderOnMount
-                  popperConfig={{ strategy: 'fixed' }}
-                >
-                  <NavDropdown.Item as={Link} to="/students/register">
-                    <FaUserGraduate /> Register Student
-                  </NavDropdown.Item>
-                  <NavDropdown.Item as={Link} to="/students/view">
-                    <FaUserCircle /> View Student
-                  </NavDropdown.Item>
-                  <NavDropdown.Item as={Link} to="/students/list">
-                    <FaListAlt /> List Student
-                  </NavDropdown.Item>
-                </NavDropdown>
-              )}
+            {canSeeMaster && (
+              <NavDropdownCustom
+                trigger={(open) => (
+                  <div className={`lmt-navlink${location.pathname.includes('/admin') ? ' active' : ''}`}
+                    style={{ userSelect: 'none' }}>
+                    <FaCogs /> Master
+                    <FaChevronDown style={{ fontSize: 9, opacity: 0.6, marginLeft: 2, transform: open ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform 0.2s' }} />
+                  </div>
+                )}>
+                <DDItem to="/admin/users/new" icon={<FaUserPlus />}>Add User</DDItem>
+                <DDivider />
+                <DDItem to="/admin/users" icon={<FaUsers />}>Manage Users</DDItem>
+                <DDItem to="/admin/groups" icon={<FaUserCircle />}>Manage Groups</DDItem>
+              </NavDropdownCustom>
+            )}
 
-              <Nav.Link as={Link} to="/trainers" className={isActive('/trainers') ? 'active-link' : ''}>
-                <FaChalkboardTeacher /> Trainer
-              </Nav.Link>
+            <Link to="/call-logs" className={`lmt-navlink${isActive('/call-logs') ? ' active' : ''}`}>
+              <FaPhone /> Call Log
+            </Link>
+          </nav>
 
-              {/* Admin only */}
-              {canSeeMaster && (
-                <NavDropdown
-                  title={
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <FaCogs /> Master
-                      <FaChevronDown style={{ fontSize: '10px', opacity: 0.7 }} />
-                    </span>
-                  }
-                  id="master-dropdown"
-                  renderOnMount
-                  popperConfig={{ strategy: 'fixed' }}
-                >
-                  <NavDropdown.Item as={Link} to="/admin/users/new">
-                    <FaUserPlus /> Add User
-                  </NavDropdown.Item>
-                  <NavDropdown.Divider />
-                  <NavDropdown.Item as={Link} to="/admin/users">
-                    <FaUsers /> Manage Users
-                  </NavDropdown.Item>
-                  <NavDropdown.Item as={Link} to="/admin/groups">
-                    <FaUserCircle /> Manage Groups
-                  </NavDropdown.Item>
-                </NavDropdown>
-              )}
+          {/* Right Side */}
+          <div style={N.rightSide}>
+            {/* Bell */}
+            <div className="lmt-bell">
+              <FaBell />
+              <span className="dot" />
+            </div>
 
-            </Nav>
+            {/* Direct Logout Icon (always visible) */}
+            <div className="lmt-logout-btn" onClick={handleLogout}>
+              <FaSignOutAlt />
+            </div>
 
-            <Nav className="align-items-lg-center" style={{ gap: '8px' }}>
-
-              <Nav.Link as={Link} to="/call-logs" className={isActive('/call-logs') ? 'active-link' : ''}>
-                <FaPhone /> Call Log
-              </Nav.Link>
-
-              <div className="lt-divider d-none d-lg-block" />
-
-              {/* User pill with role badge */}
-              <div className="lt-user-pill d-none d-lg-flex">
-                <div className="avatar">
-                  {user.username?.charAt(0).toUpperCase()}
+            {/* User Avatar */}
+            <div ref={userRef} style={{ position: 'relative' }}>
+              <div className="lmt-avatar-btn" onClick={() => setUserMenuOpen(p => !p)}>
+                <div className="lmt-avatar-circle" style={{ background: avatarColor }}>
+                  {avatarLetter}
                 </div>
-                {user.username}
-                <span className={`lt-role-badge ${isAdmin ? 'admin' : user.is_staff ? 'manager' : 'intern'}`}>
-                  {isAdmin ? 'Admin' : user.is_staff ? 'Manager' : 'Intern'}
-                </span>
+                <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>{user.username}</span>
+                  <span style={{ fontSize: 10, fontWeight: 600, color: '#9ca3af' }}>{roleLabel}</span>
+                </div>
+                <FaChevronDown style={{ fontSize: 9, color: '#9ca3af', marginLeft: 2, transform: userMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
               </div>
 
-              <Nav.Link className="lt-logout-btn" onClick={handleLogout}>
-                <FaSignOutAlt /> Logout
-              </Nav.Link>
+              {userMenuOpen && (
+                <div className="lmt-user-menu">
+                  {/* Profile header */}
+                  <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #f3f4f6', marginBottom: 4 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div className="lmt-avatar-circle" style={{ background: avatarColor, width: 36, height: 36, borderRadius: 10, fontSize: 15 }}>
+                        {avatarLetter}
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: '#111827' }}>{user.username}</div>
+                        <span style={{ fontSize: 10, fontWeight: 600, background: roleBg, color: roleText, padding: '1px 8px', borderRadius: 20 }}>
+                          {roleLabel}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <button className="lmt-user-menu-item danger" onClick={handleLogout}>
+                    <FaSignOutAlt style={{ fontSize: 13 }} /> Sign out
+                  </button>
+                </div>
+              )}
+            </div>
 
-            </Nav>
-          </BootstrapNavbar.Collapse>
-        </Container>
-      </BootstrapNavbar>
+            {/* Hamburger */}
+            <button className="lmt-hamburger" style={N.hamburger} onClick={() => setMobileOpen(p => !p)}>
+              {mobileOpen ? <FaTimes /> : <FaBars />}
+            </button>
+          </div>
+        </div>
+
+        {/* ── MOBILE MENU ── */}
+        {mobileOpen && (
+          <div className="lmt-mobile-nav" onClick={() => setMobileOpen(false)}>
+            <Link to="/" className={`lmt-mobile-link${isActive('/') ? ' active' : ''}`}><FaHome /> Home</Link>
+            <Link to="/enquiries" className={`lmt-mobile-link${isActive('/enquiries') ? ' active' : ''}`}><FaListAlt /> Enquiry</Link>
+
+            {canSeeStudentRegister && (<>
+              <div className="lmt-mobile-link" style={{ color: '#6b7280', cursor: 'default' }}><FaUserGraduate /> Student Register</div>
+              <div className="lmt-mobile-sub">
+                <Link to="/students/register" className="lmt-mobile-link"><FaUserGraduate /> Register</Link>
+                <Link to="/students/view" className="lmt-mobile-link"><FaUserCircle /> View</Link>
+                <Link to="/students/list" className="lmt-mobile-link"><FaListAlt /> List</Link>
+              </div>
+            </>)}
+
+            <Link to="/trainers" className={`lmt-mobile-link${isActive('/trainers') ? ' active' : ''}`}><FaChalkboardTeacher /> Trainer</Link>
+
+            {canSeeMaster && (<>
+              <div className="lmt-mobile-link" style={{ color: '#6b7280', cursor: 'default' }}><FaCogs /> Master</div>
+              <div className="lmt-mobile-sub">
+                <Link to="/admin/users/new" className="lmt-mobile-link"><FaUserPlus /> Add User</Link>
+                <Link to="/admin/users" className="lmt-mobile-link"><FaUsers /> Manage Users</Link>
+                <Link to="/admin/groups" className="lmt-mobile-link"><FaUserCircle /> Groups</Link>
+              </div>
+            </>)}
+
+            <Link to="/call-logs" className={`lmt-mobile-link${isActive('/call-logs') ? ' active' : ''}`}><FaPhone /> Call Log</Link>
+
+            <div style={{ height: 1, background: '#f3f4f6', margin: '6px 0' }} />
+            <button className="lmt-mobile-link danger" style={{ color: '#dc2626' }} onClick={handleLogout}>
+              <FaSignOutAlt /> Sign out
+            </button>
+          </div>
+        )}
+      </div>
     </>
   );
+};
+
+/* ── Dropdown styles ── */
+const DD = {
+  menu: {
+    position: 'absolute', top: 'calc(100% + 8px)', left: 0,
+    background: '#fff', border: '1px solid #e5e7eb',
+    borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,0.10)',
+    minWidth: 190, padding: 6, zIndex: 9999,
+    animation: 'fadeDown 0.15s ease',
+  },
+  item: {
+    display: 'flex', alignItems: 'center', gap: 9,
+    padding: '8px 12px', borderRadius: 8, fontSize: 13,
+    fontWeight: 500, color: '#374151', cursor: 'pointer',
+    transition: 'background 0.15s', background: 'transparent',
+    textDecoration: 'none',
+  },
+};
+
+/* ── Navbar bar styles ── */
+const N = {
+  bar: {
+    background: '#ffffff',
+    borderBottom: '1px solid #e5e7eb',
+    boxShadow: '0 1px 8px rgba(0,0,0,0.06)',
+    height: 62,
+    display: 'flex',
+    alignItems: 'center',
+    padding: '0 24px',
+    gap: 16,
+  },
+  brand: {
+    display: 'flex', alignItems: 'center', gap: 10,
+    textDecoration: 'none', flexShrink: 0, marginRight: 8,
+  },
+  brandIcon: {
+    width: 34, height: 34, borderRadius: 10,
+    background: 'linear-gradient(135deg,#2563eb,#1d4ed8)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    color: '#fff', fontWeight: 900, fontSize: 16, flexShrink: 0,
+  },
+  navLinks: {
+    display: 'flex', alignItems: 'center', gap: 2,
+    flex: 1, paddingBottom: 0,
+  },
+  rightSide: {
+    display: 'flex', alignItems: 'center', gap: 10,
+    marginLeft: 'auto', flexShrink: 0,
+  },
+  hamburger: {
+    background: '#f9fafb', border: '1.5px solid #e5e7eb',
+    borderRadius: 10, width: 36, height: 36,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    cursor: 'pointer', fontSize: 16, color: '#374151',
+  },
 };
 
 export default Navbar;

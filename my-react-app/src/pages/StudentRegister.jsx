@@ -1,13 +1,273 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Row, Col, Card, Form, Button, Alert, Modal, ProgressBar, Table } from 'react-bootstrap';
+import { Container, Row, Col, Modal } from 'react-bootstrap';
 import {
   FaUser, FaEnvelope, FaPhone, FaBook, FaBuilding,
-  FaLaptop, FaCalendarAlt, FaCreditCard, FaMoneyBill,
+  FaLaptop, FaCalendarAlt, FaCreditCard,
   FaArrowRight, FaArrowLeft, FaSave, FaRedo, FaCheckCircle,
   FaMapMarkerAlt, FaMapPin, FaChalkboardTeacher, FaLayerGroup
 } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { createStudent, getTrainers } from '../services/api';
+
+const style = document.createElement('style');
+style.textContent = `
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+  .sr2 * { font-family: 'Inter', sans-serif; box-sizing: border-box; }
+
+  .sr2 {
+    min-height: 100vh;
+    background: #f1f5f9;
+    padding: 32px 16px;
+  }
+
+  .sr2-wrap { max-width: 900px; margin: 0 auto; }
+
+  .sr2-page-title {
+    font-size: 1.35rem; font-weight: 700;
+    color: #0f172a; letter-spacing: -0.025em; margin-bottom: 4px;
+  }
+  .sr2-page-sub { font-size: 0.82rem; color: #94a3b8; margin-bottom: 24px; }
+
+  .sr2-card {
+    background: #ffffff; border-radius: 16px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04);
+    overflow: hidden;
+  }
+
+  .sr2-card-header {
+    padding: 20px 28px; border-bottom: 1px solid #f1f5f9;
+    display: flex; align-items: center; justify-content: space-between; background: #fff;
+  }
+  .sr2-card-header-left { display: flex; align-items: center; gap: 12px; }
+  .sr2-card-icon {
+    width: 38px; height: 38px; background: #eff6ff; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    color: #2563eb; font-size: 0.9rem;
+  }
+  .sr2-card-title { font-size: 0.95rem; font-weight: 600; color: #0f172a; }
+  .sr2-card-subtitle { font-size: 0.75rem; color: #94a3b8; margin-top: 1px; }
+  .sr2-step-pill {
+    font-size: 0.72rem; font-weight: 600; color: #2563eb;
+    background: #eff6ff; border: 1px solid #bfdbfe;
+    border-radius: 20px; padding: 4px 12px; letter-spacing: 0.02em;
+  }
+
+  .sr2-progress-wrap { height: 3px; background: #f1f5f9; }
+  .sr2-progress-bar {
+    height: 3px; background: linear-gradient(90deg, #2563eb, #60a5fa);
+    transition: width 0.4s ease; border-radius: 0 4px 4px 0;
+  }
+
+  .sr2-stepper {
+    padding: 18px 28px; border-bottom: 1px solid #f1f5f9;
+    display: flex; align-items: center; background: #fafbff;
+  }
+  .sr2-step { display: flex; align-items: center; gap: 10px; }
+  .sr2-step-num {
+    width: 30px; height: 30px; border-radius: 50%;
+    font-size: 0.78rem; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: all 0.25s;
+  }
+  .sr2-step-num.idle { background: #f1f5f9; color: #94a3b8; }
+  .sr2-step-num.active { background: #2563eb; color: #fff; box-shadow: 0 2px 8px rgba(37,99,235,0.35); }
+  .sr2-step-num.done { background: #dcfce7; color: #16a34a; }
+  .sr2-step-text { font-size: 0.78rem; line-height: 1.3; }
+  .sr2-step-label { font-weight: 600; }
+  .sr2-step-label.idle { color: #94a3b8; }
+  .sr2-step-label.active { color: #2563eb; }
+  .sr2-step-label.done { color: #16a34a; }
+  .sr2-step-desc { font-size: 0.7rem; color: #94a3b8; }
+  .sr2-connector { flex: 1; height: 1px; margin: 0 14px; background: #e2e8f0; }
+  .sr2-connector.done { background: #86efac; }
+
+  .sr2-body { padding: 28px; }
+
+  .sr2-section {
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; color: #64748b;
+    margin-bottom: 18px; display: flex; align-items: center; gap: 8px;
+  }
+  .sr2-section::after { content: ''; flex: 1; height: 1px; background: #f1f5f9; }
+
+  .sr2-fg { display: flex; flex-direction: column; gap: 6px; }
+  .sr2-label { font-size: 0.78rem; font-weight: 600; color: #374151; display: flex; align-items: center; gap: 4px; }
+  .sr2-req { color: #ef4444; font-size: 0.75rem; }
+
+  .sr2-input-wrap { position: relative; display: flex; align-items: center; }
+  .sr2-icon { position: absolute; left: 12px; color: #94a3b8; font-size: 0.8rem; pointer-events: none; z-index: 2; }
+  .sr2-pfx { position: absolute; left: 12px; color: #6b7280; font-size: 0.85rem; font-weight: 600; pointer-events: none; z-index: 2; }
+
+  .sr2-input, .sr2-select {
+    width: 100%; border: 1.5px solid #e2e8f0; border-radius: 8px;
+    background: #fff; color: #0f172a; font-size: 0.855rem;
+    font-family: 'Inter', sans-serif;
+    padding: 9px 12px 9px 36px; outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    -webkit-appearance: none; appearance: none; height: 40px;
+  }
+  .sr2-input.no-icon { padding-left: 12px; }
+  .sr2-input.pfx { padding-left: 26px; }
+  .sr2-input:focus, .sr2-select:focus {
+    border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+  }
+  .sr2-input::placeholder { color: #cbd5e1; }
+  .sr2-input:read-only { background: #f8fafc; color: #94a3b8; cursor: default; }
+  .sr2-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; cursor: pointer;
+  }
+  .sr2-select option { background: #fff; color: #0f172a; }
+
+  .sr2-textarea {
+    width: 100%; border: 1.5px solid #e2e8f0; border-radius: 8px;
+    background: #fff; color: #0f172a; font-size: 0.855rem;
+    font-family: 'Inter', sans-serif; padding: 10px 12px;
+    outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+    resize: none; line-height: 1.5;
+  }
+  .sr2-textarea:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+  .sr2-textarea::placeholder { color: #cbd5e1; }
+
+  .sr2-hint { font-size: 0.72rem; color: #10b981; font-weight: 500; }
+
+  .sr2-mobile-row { display: flex; gap: 8px; align-items: center; }
+  .sr2-country {
+    width: 120px; flex-shrink: 0; border: 1.5px solid #e2e8f0; border-radius: 8px;
+    background: #fff; color: #0f172a; font-size: 0.82rem;
+    font-family: 'Inter', sans-serif; padding: 9px 24px 9px 8px;
+    outline: none; height: 40px; -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 8px center; cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .sr2-country:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); outline: none; }
+  .sr2-country option { background: #fff; }
+  .sr2-mobile-input { flex: 1; }
+
+  .sr2-plan-wrap {
+    background: #f8fafc; border: 1.5px solid #e2e8f0;
+    border-radius: 10px; padding: 16px; margin-bottom: 4px;
+  }
+  .sr2-plan-head {
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #64748b; margin-bottom: 12px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .sr2-plan-opts { display: flex; gap: 10px; flex-wrap: wrap; }
+  .sr2-plan-opt {
+    flex: 1; min-width: 140px; border: 1.5px solid #e2e8f0;
+    border-radius: 8px; padding: 10px 14px; cursor: pointer;
+    background: #fff; transition: all 0.18s;
+  }
+  .sr2-plan-opt:hover { border-color: #93c5fd; background: #f0f7ff; }
+  .sr2-plan-opt.sel { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 3px rgba(37,99,235,0.08); }
+  .sr2-plan-opt-t { font-size: 0.84rem; font-weight: 600; color: #1e293b; }
+  .sr2-plan-opt.sel .sr2-plan-opt-t { color: #2563eb; }
+  .sr2-plan-opt-d { font-size: 0.71rem; color: #94a3b8; margin-top: 2px; }
+
+  .sr2-inst-wrap { border: 1.5px solid #e2e8f0; border-radius: 10px; overflow: hidden; background: #fff; }
+  .sr2-inst-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+  }
+  .sr2-inst-title { font-size: 0.8rem; font-weight: 600; color: #374151; }
+  .sr2-autofill {
+    font-size: 0.74rem; font-weight: 600; color: #2563eb; background: #eff6ff;
+    border: 1px solid #bfdbfe; border-radius: 6px; padding: 4px 10px;
+    cursor: pointer; font-family: 'Inter', sans-serif; transition: all 0.15s;
+  }
+  .sr2-autofill:hover { background: #dbeafe; }
+
+  .sr2-table { width: 100%; border-collapse: collapse; }
+  .sr2-table thead th {
+    font-size: 0.69rem; font-weight: 700; letter-spacing: 0.07em;
+    text-transform: uppercase; color: #94a3b8; background: #f8fafc;
+    padding: 10px 16px; text-align: left; border-bottom: 1px solid #e2e8f0;
+  }
+  .sr2-table tbody tr { border-bottom: 1px solid #f1f5f9; }
+  .sr2-table tbody tr:last-child { border-bottom: none; }
+  .sr2-table tbody td { padding: 10px 16px; font-size: 0.84rem; color: #1e293b; vertical-align: middle; }
+  .sr2-table tbody tr.paid-row { background: #f0fdf4; }
+  .sr2-table tbody tr.total-row { background: #f8fafc; }
+  .sr2-table tbody tr.total-row td { font-weight: 600; }
+
+  .sr2-badge {
+    display: inline-flex; align-items: center; padding: 3px 9px;
+    border-radius: 20px; font-size: 0.69rem; font-weight: 600; letter-spacing: 0.03em;
+  }
+  .sr2-badge-green { background: #dcfce7; color: #16a34a; }
+  .sr2-badge-yellow { background: #fef9c3; color: #a16207; }
+
+  .sr2-amt-ok { color: #16a34a; font-weight: 700; }
+  .sr2-amt-err { color: #dc2626; font-weight: 700; }
+
+  .sr2-note {
+    font-size: 0.71rem; color: #94a3b8; padding: 10px 16px;
+    border-top: 1px solid #f1f5f9; background: #fafbff;
+    display: flex; align-items: center; gap: 6px;
+  }
+
+  .sr2-actions {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 24px; border-top: 1px solid #f1f5f9; margin-top: 8px;
+  }
+  .sr2-actions-right { display: flex; gap: 10px; }
+
+  .sr2-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: none; cursor: pointer; border-radius: 8px;
+    font-family: 'Inter', sans-serif; font-size: 0.83rem; font-weight: 600;
+    padding: 9px 18px; transition: all 0.18s; outline: none; white-space: nowrap;
+  }
+  .sr2-btn-primary { background: #2563eb; color: #fff; box-shadow: 0 1px 3px rgba(37,99,235,0.3); }
+  .sr2-btn-primary:hover { background: #1d4ed8; box-shadow: 0 4px 12px rgba(37,99,235,0.35); }
+  .sr2-btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+  .sr2-btn-success { background: #16a34a; color: #fff; box-shadow: 0 1px 3px rgba(22,163,74,0.25); }
+  .sr2-btn-success:hover { background: #15803d; box-shadow: 0 4px 12px rgba(22,163,74,0.3); }
+  .sr2-btn-success:disabled { opacity: 0.6; cursor: not-allowed; }
+  .sr2-btn-ghost { background: transparent; color: #64748b; border: 1.5px solid #e2e8f0; }
+  .sr2-btn-ghost:hover { background: #f8fafc; border-color: #cbd5e1; color: #374151; }
+  .sr2-btn-outline { background: transparent; color: #64748b; border: 1.5px solid #e2e8f0; }
+  .sr2-btn-outline:hover { background: #f8fafc; color: #374151; }
+
+  .sr2-tbl-input {
+    border: 1.5px solid #e2e8f0; border-radius: 6px; padding: 6px 10px;
+    font-size: 0.82rem; font-family: 'Inter', sans-serif; color: #0f172a;
+    background: #fff; outline: none; width: 100%; transition: border-color 0.15s;
+  }
+  .sr2-tbl-input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.08); }
+  .sr2-tbl-input::placeholder { color: #cbd5e1; }
+
+  .sr2-modal .modal-content {
+    border: 1px solid #e2e8f0; border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.12); overflow: hidden;
+  }
+  .sr2-modal .modal-header { background: #fff; border-bottom: 1px solid #f1f5f9; padding: 18px 24px; }
+  .sr2-modal .modal-title { font-size: 0.95rem; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 8px; }
+  .sr2-modal-body { padding: 36px 24px; text-align: center; background: #fff; }
+  .sr2-modal-icon-wrap {
+    width: 72px; height: 72px; background: #dcfce7; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; margin: 0 auto 20px;
+  }
+  .sr2-modal-icon { color: #16a34a; font-size: 2rem; }
+  .sr2-modal-title { font-size: 1.15rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
+  .sr2-modal-text { font-size: 0.84rem; color: #64748b; }
+
+  /* FIX: Make the modal close button visible (dark X icon) */
+  .sr2-modal .btn-close {
+    background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23334155'%3E%3Cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414z'/%3E%3C/svg%3E") center/1em auto no-repeat;
+    opacity: 0.6;
+    transition: opacity 0.15s;
+  }
+  .sr2-modal .btn-close:hover {
+    opacity: 1;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%230f172a'%3E%3Cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414z'/%3E%3C/svg%3E");
+  }
+`;
+document.head.appendChild(style);
 
 const StudentRegister = () => {
   const [currentStep, setCurrentStep] = useState(1);
@@ -16,22 +276,11 @@ const StudentRegister = () => {
   const [trainers, setTrainers] = useState([]);
 
   const [formData, setFormData] = useState({
-    name: '',
-    mobile: '',
-    country_code: '+91',
-    email: '',
-    course: '',
-    address: '',
-    pincode: '',
-    branch: '',
-    training_mode: '',
+    name: '', mobile: '', country_code: '+91', email: '', course: '',
+    address: '', pincode: '', branch: '', training_mode: '',
     joining_date: new Date().toISOString().split('T')[0],
-    payment_mode: '',
-    total_fee: '',
-    paid_fee: '',
-    remarks: '',
-    trainer: '',
-    payment_plan: 'full',
+    payment_mode: '', total_fee: '', paid_fee: '', remarks: '',
+    trainer: '', payment_plan: 'full',
   });
 
   const [installments, setInstallments] = useState([
@@ -47,7 +296,6 @@ const StudentRegister = () => {
     'Software Testing', 'Full Stack Development', 'React JS', 'Angular',
     'Node.js', 'PHP & MySQL', 'C/C++', 'Ruby on Rails', 'Data Analytics',
   ];
-
   const branches = ['Kalyan Nagar', 'BTM Layout', 'Marathahalli', 'Hebbal', 'Electronic City', 'Koramangala'];
   const trainingModes = ['Online', 'Offline', 'Hybrid'];
   const paymentModes = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Net Banking', 'Cheque', 'Demand Draft'];
@@ -66,27 +314,16 @@ const StudentRegister = () => {
 
   const handleNumberChange = (e, fieldName, isInstallment = false, index = null) => {
     let value = e.target.value;
-    
     if (value === '') {
       if (isInstallment && index !== null) {
-        const updated = [...installments];
-        updated[index][fieldName] = '';
-        setInstallments(updated);
-      } else {
-        setFormData(prev => ({ ...prev, [fieldName]: '' }));
-      }
+        const updated = [...installments]; updated[index][fieldName] = ''; setInstallments(updated);
+      } else { setFormData(prev => ({ ...prev, [fieldName]: '' })); }
       return;
     }
-    
     const numericValue = value.replace(/[^0-9]/g, '');
-    
     if (isInstallment && index !== null) {
-      const updated = [...installments];
-      updated[index][fieldName] = numericValue;
-      setInstallments(updated);
-    } else {
-      setFormData(prev => ({ ...prev, [fieldName]: numericValue }));
-    }
+      const updated = [...installments]; updated[index][fieldName] = numericValue; setInstallments(updated);
+    } else { setFormData(prev => ({ ...prev, [fieldName]: numericValue })); }
   };
 
   const handleChange = (e) => {
@@ -96,41 +333,17 @@ const StudentRegister = () => {
 
   const handleInstallmentChange = (index, field, value) => {
     if (field === 'amount') {
-      if (value === '') {
-        const updated = [...installments];
-        updated[index][field] = '';
-        setInstallments(updated);
-        return;
-      }
-      const numericValue = value.replace(/[^0-9]/g, '');
-      const updated = [...installments];
-      updated[index][field] = numericValue;
-      setInstallments(updated);
-    } else {
-      const updated = [...installments];
-      updated[index][field] = value;
-      setInstallments(updated);
-    }
+      if (value === '') { const u = [...installments]; u[index][field] = ''; setInstallments(u); return; }
+      const u = [...installments]; u[index][field] = value.replace(/[^0-9]/g, ''); setInstallments(u);
+    } else { const u = [...installments]; u[index][field] = value; setInstallments(u); }
   };
 
   const handleReset = () => {
     setFormData({
-      name: '',
-      mobile: '',
-      country_code: '+91',
-      email: '',
-      course: '',
-      address: '',
-      pincode: '',
-      branch: '',
-      training_mode: '',
+      name: '', mobile: '', country_code: '+91', email: '', course: '',
+      address: '', pincode: '', branch: '', training_mode: '',
       joining_date: new Date().toISOString().split('T')[0],
-      payment_mode: '',
-      total_fee: '',
-      paid_fee: '',
-      remarks: '',
-      trainer: '',
-      payment_plan: 'full',
+      payment_mode: '', total_fee: '', paid_fee: '', remarks: '', trainer: '', payment_plan: 'full',
     });
     setInstallments([
       { installment_number: 2, amount: '', due_date: '' },
@@ -153,10 +366,7 @@ const StudentRegister = () => {
   };
 
   const calculateRemainingFee = () => {
-    const total = parseFloat(formData.total_fee) || 0;
-    const paid = parseFloat(formData.paid_fee) || 0;
-    const remaining = total - paid;
-    return remaining >= 0 ? remaining : 0;
+    return Math.max((parseFloat(formData.total_fee) || 0) - (parseFloat(formData.paid_fee) || 0), 0);
   };
 
   const validateStep1 = () => {
@@ -172,69 +382,43 @@ const StudentRegister = () => {
     if (!formData.training_mode) { toast.error('Please select training mode'); return false; }
     if (!formData.joining_date) { toast.error('Please select joining date'); return false; }
     if (!formData.payment_mode) { toast.error('Please select payment mode'); return false; }
-
     const total = parseFloat(formData.total_fee) || 0;
     if (total <= 0) { toast.error('Total fee must be greater than 0'); return false; }
-
     const paid = parseFloat(formData.paid_fee) || 0;
     if (paid < 0) { toast.error('Paid fee cannot be negative'); return false; }
     if (paid > total) { toast.error('Paid fee cannot be greater than total fee'); return false; }
-
     if (formData.payment_plan !== 'full') {
-      const activeInsts = getActiveInstallments();
-      for (let inst of activeInsts) {
-        if (!inst.amount || parseFloat(inst.amount) <= 0) {
-          toast.error(`Installment ${inst.installment_number} ka amount enter karo`);
-          return false;
-        }
-        if (!inst.due_date) {
-          toast.error(`Installment ${inst.installment_number} ki due date enter karo`);
-          return false;
-        }
+      for (let inst of getActiveInstallments()) {
+        if (!inst.amount || parseFloat(inst.amount) <= 0) { toast.error(`Installment ${inst.installment_number} ka amount enter karo`); return false; }
+        if (!inst.due_date) { toast.error(`Installment ${inst.installment_number} ki due date enter karo`); return false; }
       }
     }
-
     return true;
   };
 
-  const handleNext = () => {
-    if (validateStep1()) setCurrentStep(2);
-  };
-
+  const handleNext = () => { if (validateStep1()) setCurrentStep(2); };
   const handleBack = () => setCurrentStep(1);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validateStep2()) return;
-
     setLoading(true);
     try {
       const activeInsts = getActiveInstallments();
       const data = {
-  name: formData.name,
-  mobile: formData.mobile,
-  email: formData.email,
-  course: formData.course,
-  address: formData.address,
-  pincode: formData.pincode,
-  branch: formData.branch,
-  training_mode: formData.training_mode,
-  joining_date: formData.joining_date,
-  payment_mode: formData.payment_mode,
-  total_fee: parseFloat(formData.total_fee) || 0,
-
-  // ✅ CHANGE HERE
-  paid_fee_input: parseFloat(formData.paid_fee) || 0,
-  payment_plan: formData.payment_plan,
-
-  trainer: formData.trainer || null,
-
-  installments_input: activeInsts.map(inst => ({
-    installment_number: inst.installment_number,
-    amount: parseFloat(inst.amount) || 0,
-    due_date: inst.due_date,
-  }))
-};
+        name: formData.name, mobile: formData.mobile, email: formData.email,
+        course: formData.course, address: formData.address, pincode: formData.pincode,
+        branch: formData.branch, training_mode: formData.training_mode,
+        joining_date: formData.joining_date, payment_mode: formData.payment_mode,
+        total_fee: parseFloat(formData.total_fee) || 0,
+        paid_fee_input: parseFloat(formData.paid_fee) || 0,
+        payment_plan: formData.payment_plan, trainer: formData.trainer || null,
+        installments_input: activeInsts.map(inst => ({
+          installment_number: inst.installment_number,
+          amount: parseFloat(inst.amount) || 0,
+          due_date: inst.due_date,
+        }))
+      };
       await createStudent(data);
       setShowSuccessModal(true);
       handleReset();
@@ -246,441 +430,420 @@ const StudentRegister = () => {
     }
   };
 
-  const progressPercentage = currentStep === 1 ? 50 : 100;
-
   const autoFillLastInstallment = () => {
     const total = parseFloat(formData.total_fee) || 0;
     const first = parseFloat(formData.paid_fee) || 0;
-    const activeInsts = getActiveInstallments();
-
     if (formData.payment_plan === 'installment_2') {
-      const remaining = total - first;
-      if (remaining > 0) {
-        handleInstallmentChange(0, 'amount', remaining.toString());
-      }
+      const r = total - first; if (r > 0) handleInstallmentChange(0, 'amount', r.toString());
     } else if (formData.payment_plan === 'installment_3') {
-      const secondAmt = parseFloat(installments[0].amount) || 0;
-      const remaining = total - first - secondAmt;
-      if (remaining > 0) {
-        handleInstallmentChange(1, 'amount', remaining.toString());
-      }
+      const r = total - first - (parseFloat(installments[0].amount) || 0);
+      if (r > 0) handleInstallmentChange(1, 'amount', r.toString());
     }
   };
 
-  return (
-    <Container fluid className="py-4">
-      <Row className="justify-content-center">
-        <Col xl={10}>
-          <Card className="shadow-lg border-0 rounded-4">
-            <Card.Header className="bg-gradient-primary text-white p-4 rounded-top-4">
-              <h2 className="mb-0 fs-3">
-                <FaUser className="me-2" /> Student Registration Form
-              </h2>
-            </Card.Header>
+  const amountMatch = Math.abs(getTotalInstallmentSum() - (parseFloat(formData.total_fee) || 0)) < 1;
 
-            <Card.Body className="p-4">
-              <div className="mb-4 p-3 bg-light rounded-3">
-                <div className="d-flex justify-content-between align-items-center mb-2">
-                  <h5 className="mb-0">
-                    Step {currentStep} of 2 — {currentStep === 1 ? 'Personal Details' : 'Academic & Payment Details'}
-                  </h5>
-                  <span className="badge bg-primary fs-6">Registration Form</span>
+  return (
+    <div className="sr2">
+      <div className="sr2-wrap">
+        <div className="sr2-page-title">Student Registration</div>
+        <div className="sr2-page-sub">Learnmore Technologies — New Enrollment</div>
+
+        <div className="sr2-card">
+          {/* Header */}
+          <div className="sr2-card-header">
+            <div className="sr2-card-header-left">
+              <div className="sr2-card-icon"><FaUser /></div>
+              <div>
+                <div className="sr2-card-title">Enrollment Form</div>
+                <div className="sr2-card-subtitle">Fill all required fields to register a new student</div>
+              </div>
+            </div>
+            <span className="sr2-step-pill">Step {currentStep} of 2</span>
+          </div>
+
+          {/* Progress Bar */}
+          <div className="sr2-progress-wrap">
+            <div className="sr2-progress-bar" style={{ width: currentStep === 1 ? '50%' : '100%' }} />
+          </div>
+
+          {/* Stepper */}
+          <div className="sr2-stepper">
+            <div className="sr2-step">
+              <div className={`sr2-step-num ${currentStep === 1 ? 'active' : 'done'}`}>
+                {currentStep > 1 ? <FaCheckCircle size={13} /> : '1'}
+              </div>
+              <div className="sr2-step-text">
+                <div className={`sr2-step-label ${currentStep === 1 ? 'active' : 'done'}`}>Personal Details</div>
+                <div className="sr2-step-desc">Name, mobile, course</div>
+              </div>
+            </div>
+            <div className={`sr2-connector ${currentStep > 1 ? 'done' : ''}`} />
+            <div className="sr2-step">
+              <div className={`sr2-step-num ${currentStep === 2 ? 'active' : 'idle'}`}>2</div>
+              <div className="sr2-step-text">
+                <div className={`sr2-step-label ${currentStep === 2 ? 'active' : 'idle'}`}>Academic & Payment</div>
+                <div className="sr2-step-desc">Branch, fees, installments</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Body */}
+          <div className="sr2-body">
+            <form onSubmit={handleSubmit}>
+
+              {/* ── STEP 1 ── */}
+              <div style={{ display: currentStep === 1 ? 'block' : 'none' }}>
+                <div className="sr2-section"><FaUser /> Personal Information</div>
+                <Row className="g-3">
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Student Name <span className="sr2-req">*</span></label>
+                      <div className="sr2-input-wrap">
+                        <FaUser className="sr2-icon" />
+                        <input className="sr2-input" type="text" name="name"
+                          placeholder="Enter full name" value={formData.name} onChange={handleChange} required />
+                      </div>
+                    </div>
+                  </Col>
+
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Mobile Number <span className="sr2-req">*</span></label>
+                      <div className="sr2-mobile-row">
+                        <select className="sr2-country" name="country_code" value={formData.country_code} onChange={handleChange}>
+                          <option value="+91">🇮🇳 +91</option>
+                          <option value="+1">🇺🇸 +1</option>
+                          <option value="+44">🇬🇧 +44</option>
+                        </select>
+                        <div className="sr2-input-wrap sr2-mobile-input">
+                          <FaPhone className="sr2-icon" />
+                          <input className="sr2-input" type="tel" name="mobile" placeholder="9876543210"
+                            value={formData.mobile} onChange={handleChange} pattern="[0-9]{10}" maxLength="10" required />
+                        </div>
+                      </div>
+                      <div className="sr2-hint">10-digit mobile number</div>
+                    </div>
+                  </Col>
+
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Email Address</label>
+                      <div className="sr2-input-wrap">
+                        <FaEnvelope className="sr2-icon" />
+                        <input className="sr2-input" type="email" name="email"
+                          placeholder="student@example.com" value={formData.email} onChange={handleChange} />
+                      </div>
+                    </div>
+                  </Col>
+
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Course <span className="sr2-req">*</span></label>
+                      <div className="sr2-input-wrap">
+                        <FaBook className="sr2-icon" />
+                        <select className="sr2-select" name="course" value={formData.course} onChange={handleChange} required>
+                          <option value="">Select Course</option>
+                          {courses.map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  </Col>
+
+                  <Col md={8}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Address</label>
+                      <div className="sr2-input-wrap">
+                        <FaMapMarkerAlt className="sr2-icon" />
+                        <input className="sr2-input" type="text" name="address"
+                          placeholder="House no., Street, Area" value={formData.address} onChange={handleChange} />
+                      </div>
+                    </div>
+                  </Col>
+
+                  <Col md={4}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Pincode</label>
+                      <div className="sr2-input-wrap">
+                        <FaMapPin className="sr2-icon" />
+                        <input className="sr2-input" type="text" name="pincode"
+                          placeholder="560001" maxLength="6" value={formData.pincode} onChange={handleChange} />
+                      </div>
+                    </div>
+                  </Col>
+                </Row>
+
+                <div className="sr2-actions">
+                  <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
+                    Fields marked <span style={{ color: '#ef4444' }}>*</span> are required
+                  </span>
+                  <button type="button" className="sr2-btn sr2-btn-primary" onClick={handleNext}>
+                    Continue <FaArrowRight />
+                  </button>
                 </div>
-                <ProgressBar now={progressPercentage} variant="primary" className="rounded-pill" />
               </div>
 
-              <Form onSubmit={handleSubmit}>
+              {/* ── STEP 2 ── */}
+              <div style={{ display: currentStep === 2 ? 'block' : 'none' }}>
+                <div className="sr2-section"><FaBook /> Academic & Payment Details</div>
+                <Row className="g-3">
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Branch <span className="sr2-req">*</span></label>
+                      <div className="sr2-input-wrap">
+                        <FaBuilding className="sr2-icon" />
+                        <select className="sr2-select" name="branch" value={formData.branch} onChange={handleChange} required>
+                          <option value="">Select Branch</option>
+                          {branches.map(b => <option key={b} value={b}>{b}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  </Col>
 
-                {/* STEP 1 */}
-                <div style={{ display: currentStep === 1 ? 'block' : 'none' }}>
-                  <h6 className="text-primary mb-3"><FaUser className="me-2" />Personal Information</h6>
-                  <Row className="g-3">
-                    <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Student Name <span className="text-danger">*</span></Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaUser /></span>
-                          <Form.Control type="text" name="name" placeholder="Enter full name" value={formData.name} onChange={handleChange} required />
-                        </div>
-                      </Form.Group>
-                    </Col>
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Training Mode <span className="sr2-req">*</span></label>
+                      <div className="sr2-input-wrap">
+                        <FaLaptop className="sr2-icon" />
+                        <select className="sr2-select" name="training_mode" value={formData.training_mode} onChange={handleChange} required>
+                          <option value="">Select Mode</option>
+                          {trainingModes.map(m => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  </Col>
 
-                    <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Mobile Number <span className="text-danger">*</span></Form.Label>
-                        <div className="d-flex gap-2">
-                          <Form.Select name="country_code" value={formData.country_code} onChange={handleChange} style={{ width: '120px' }}>
-                            <option value="+91">India (+91)</option>
-                            <option value="+1">USA (+1)</option>
-                            <option value="+44">UK (+44)</option>
-                          </Form.Select>
-                          <Form.Control type="tel" name="mobile" placeholder="9876543210" value={formData.mobile} onChange={handleChange} pattern="[0-9]{10}" maxLength="10" required />
-                        </div>
-                        <Form.Text className="text-success">Enter 10-digit mobile number</Form.Text>
-                      </Form.Group>
-                    </Col>
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Assign Trainer</label>
+                      <div className="sr2-input-wrap">
+                        <FaChalkboardTeacher className="sr2-icon" />
+                        <select className="sr2-select" name="trainer" value={formData.trainer} onChange={handleChange}>
+                          <option value="">Select Trainer (Optional)</option>
+                          {trainers.map(t => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}{t.courses_handled ? ` — ${t.courses_handled}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </Col>
 
-                    <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Email Address</Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaEnvelope /></span>
-                          <Form.Control type="email" name="email" placeholder="student@example.com" value={formData.email} onChange={handleChange} />
-                        </div>
-                      </Form.Group>
-                    </Col>
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Joining Date <span className="sr2-req">*</span></label>
+                      <div className="sr2-input-wrap">
+                        <FaCalendarAlt className="sr2-icon" />
+                        <input className="sr2-input" type="date" name="joining_date"
+                          value={formData.joining_date} onChange={handleChange} required />
+                      </div>
+                    </div>
+                  </Col>
 
-                    <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Course <span className="text-danger">*</span></Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaBook /></span>
-                          <Form.Select name="course" value={formData.course} onChange={handleChange} required>
-                            <option value="">Select Course</option>
-                            {courses.map(c => <option key={c} value={c}>{c}</option>)}
-                          </Form.Select>
-                        </div>
-                      </Form.Group>
-                    </Col>
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Payment Mode <span className="sr2-req">*</span></label>
+                      <div className="sr2-input-wrap">
+                        <FaCreditCard className="sr2-icon" />
+                        <select className="sr2-select" name="payment_mode" value={formData.payment_mode} onChange={handleChange} required>
+                          <option value="">Select Payment Mode</option>
+                          {paymentModes.map(m => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  </Col>
 
-                    <Col md={8}>
-                      <Form.Group>
-                        <Form.Label>Address</Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaMapMarkerAlt /></span>
-                          <Form.Control type="text" name="address" placeholder="House no., Street, Area" value={formData.address} onChange={handleChange} />
-                        </div>
-                      </Form.Group>
-                    </Col>
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Total Fee (₹) <span className="sr2-req">*</span></label>
+                      <div className="sr2-input-wrap">
+                        <span className="sr2-pfx">₹</span>
+                        <input className="sr2-input" type="text" name="total_fee" placeholder="25000"
+                          value={formData.total_fee} onChange={(e) => handleNumberChange(e, 'total_fee')}
+                          style={{ paddingLeft: '26px' }} required />
+                      </div>
+                    </div>
+                  </Col>
+                </Row>
 
-                    <Col md={4}>
-                      <Form.Group>
-                        <Form.Label>Pincode</Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaMapPin /></span>
-                          <Form.Control type="text" name="pincode" placeholder="560001" maxLength="6" value={formData.pincode} onChange={handleChange} />
-                        </div>
-                      </Form.Group>
-                    </Col>
-                  </Row>
-
-                  <div className="mt-4 d-flex justify-content-end">
-                    <Button variant="primary" onClick={handleNext}>
-                      Next Step <FaArrowRight className="ms-2" />
-                    </Button>
+                {/* Payment Plan */}
+                <div className="sr2-plan-wrap" style={{ marginTop: '20px' }}>
+                  <div className="sr2-plan-head"><FaLayerGroup /> Payment Plan</div>
+                  <div className="sr2-plan-opts">
+                    {[
+                      { value: 'full', label: '💰 Full Payment', desc: 'Ek baar mein poora' },
+                      { value: 'installment_2', label: '📆 2 Installments', desc: '1st + 2nd installment' },
+                      { value: 'installment_3', label: '📆 3 Installments', desc: '1st + 2nd + 3rd installment' },
+                    ].map(opt => (
+                      <div key={opt.value}
+                        className={`sr2-plan-opt ${formData.payment_plan === opt.value ? 'sel' : ''}`}
+                        onClick={() => setFormData(prev => ({ ...prev, payment_plan: opt.value }))}>
+                        <div className="sr2-plan-opt-t">{opt.label}</div>
+                        <div className="sr2-plan-opt-d">{opt.desc}</div>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
-                {/* STEP 2 */}
-                <div style={{ display: currentStep === 2 ? 'block' : 'none' }}>
-                  <h6 className="text-primary mb-3"><FaBook className="me-2" />Academic & Payment Details</h6>
+                <Row className="g-3" style={{ marginTop: '4px' }}>
+                  <Col md={6}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">
+                        {formData.payment_plan === 'full' ? 'Paid Fee (₹)' : '1st Installment — Paid Today (₹)'}
+                        <span className="sr2-req"> *</span>
+                      </label>
+                      <div className="sr2-input-wrap">
+                        <span className="sr2-pfx">₹</span>
+                        <input className="sr2-input" type="text" name="paid_fee"
+                          placeholder={formData.payment_plan === 'full' ? '25000' : '10000'}
+                          value={formData.paid_fee} onChange={(e) => handleNumberChange(e, 'paid_fee')}
+                          style={{ paddingLeft: '26px' }} required />
+                      </div>
+                    </div>
+                  </Col>
 
-                  <Row className="g-3">
+                  {formData.payment_plan === 'full' && (
                     <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Branch <span className="text-danger">*</span></Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaBuilding /></span>
-                          <Form.Select name="branch" value={formData.branch} onChange={handleChange} required>
-                            <option value="">Select Branch</option>
-                            {branches.map(b => <option key={b} value={b}>{b}</option>)}
-                          </Form.Select>
-                        </div>
-                      </Form.Group>
-                    </Col>
-
-                    <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Training Mode <span className="text-danger">*</span></Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaLaptop /></span>
-                          <Form.Select name="training_mode" value={formData.training_mode} onChange={handleChange} required>
-                            <option value="">Select Mode</option>
-                            {trainingModes.map(m => <option key={m} value={m}>{m}</option>)}
-                          </Form.Select>
-                        </div>
-                      </Form.Group>
-                    </Col>
-
-                    <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Assign Trainer</Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaChalkboardTeacher /></span>
-                          <Form.Select name="trainer" value={formData.trainer} onChange={handleChange}>
-                            <option value="">Select Trainer</option>
-                            {trainers.map(t => (
-                              <option key={t.id} value={t.id}>{t.name} {t.courses_handled ? `(${t.courses_handled})` : ''}</option>
-                            ))}
-                          </Form.Select>
-                        </div>
-                      </Form.Group>
-                    </Col>
-
-                    <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Joining Date <span className="text-danger">*</span></Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaCalendarAlt /></span>
-                          <Form.Control type="date" name="joining_date" value={formData.joining_date} onChange={handleChange} required />
-                        </div>
-                      </Form.Group>
-                    </Col>
-
-                    <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Payment Mode <span className="text-danger">*</span></Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light"><FaCreditCard /></span>
-                          <Form.Select name="payment_mode" value={formData.payment_mode} onChange={handleChange} required>
-                            <option value="">Select Payment Mode</option>
-                            {paymentModes.map(m => <option key={m} value={m}>{m}</option>)}
-                          </Form.Select>
-                        </div>
-                      </Form.Group>
-                    </Col>
-
-                    <Col md={6}>
-                      <Form.Group>
-                        <Form.Label>Total Fee (₹) <span className="text-danger">*</span></Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light">₹</span>
-                          <Form.Control 
-                            type="text" 
-                            name="total_fee" 
-                            placeholder="25000" 
-                            value={formData.total_fee} 
-                            onChange={(e) => handleNumberChange(e, 'total_fee')} 
-                            required 
-                          />
-                        </div>
-                      </Form.Group>
-                    </Col>
-
-                    {/* Payment Plan Selector */}
-                    <Col md={12}>
-                      <div className="p-3 rounded-3 border" style={{ backgroundColor: '#f8f9ff' }}>
-                        <Form.Label className="fw-semibold mb-2">
-                          <FaLayerGroup className="me-2 text-primary" />
-                          Payment Plan
-                        </Form.Label>
-                        <div className="d-flex gap-3 flex-wrap">
-                          {[
-                            { value: 'full', label: '💰 Full Payment', desc: 'Ek baar mein poora' },
-                            { value: 'installment_2', label: '📆 2 Installments', desc: '1st + 2nd installment' },
-                            { value: 'installment_3', label: '📆 3 Installments', desc: '1st + 2nd + 3rd installment' },
-                          ].map(opt => (
-                            <div
-                              key={opt.value}
-                              className={`border rounded-3 px-3 py-2 cursor-pointer ${formData.payment_plan === opt.value ? 'border-primary bg-primary text-white' : 'bg-white'}`}
-                              style={{ cursor: 'pointer', minWidth: '150px' }}
-                              onClick={() => setFormData(prev => ({ ...prev, payment_plan: opt.value }))}
-                            >
-                              <div className="fw-semibold">{opt.label}</div>
-                              <small className={formData.payment_plan === opt.value ? 'text-white-50' : 'text-muted'}>{opt.desc}</small>
-                            </div>
-                          ))}
+                      <div className="sr2-fg">
+                        <label className="sr2-label">Remaining Fee (₹)</label>
+                        <div className="sr2-input-wrap">
+                          <span className="sr2-pfx">₹</span>
+                          <input className="sr2-input" type="text" readOnly
+                            value={calculateRemainingFee()} style={{ paddingLeft: '26px' }} />
                         </div>
                       </div>
                     </Col>
+                  )}
 
-                    {/* 1st Installment / Paid Fee */}
-                    <Col md={4}>
-                      <Form.Group>
-                        <Form.Label>
-                          {formData.payment_plan === 'full' ? 'Paid Fee (₹)' : '1st Installment — Aaj Paid (₹)'}
-                          <span className="text-danger"> *</span>
-                        </Form.Label>
-                        <div className="input-group">
-                          <span className="input-group-text bg-light">₹</span>
-                          <Form.Control
-                            type="text"
-                            name="paid_fee"
-                            placeholder={formData.payment_plan === 'full' ? '25000' : '10000'}
-                            value={formData.paid_fee}
-                            onChange={(e) => handleNumberChange(e, 'paid_fee')}
-                            required
-                          />
-                        </div>
-                      </Form.Group>
-                    </Col>
-
-                    {formData.payment_plan === 'full' && (
-                      <Col md={4}>
-                        <Form.Group>
-                          <Form.Label>Remaining Fee (₹)</Form.Label>
-                          <div className="input-group">
-                            <span className="input-group-text bg-light">₹</span>
-                            <Form.Control type="text" readOnly value={calculateRemainingFee()} className="bg-light" />
-                          </div>
-                        </Form.Group>
-                      </Col>
-                    )}
-
-                    {/* Installment Fields */}
-                    {formData.payment_plan !== 'full' && (
-                      <Col md={12}>
-                        <div className="p-3 border rounded-3 mt-2" style={{ backgroundColor: '#fffbf0' }}>
-                          <div className="d-flex justify-content-between align-items-center mb-3">
-                            <h6 className="mb-0 text-warning">
-                              📅 Installment Schedule
-                            </h6>
-                            <Button
-                              size="sm" variant="outline-secondary"
-                              onClick={autoFillLastInstallment}
-                              title="Last installment auto-calculate karo"
-                            >
-                              Auto-fill Last
-                            </Button>
-                          </div>
-
-                          <Table bordered size="sm" className="mb-0">
-                            <thead className="table-light">
-                              <tr>
-                                <th style={{ width: '120px' }}>Installment</th>
-                                <th>Amount (₹)</th>
-                                <th>Due Date</th>
-                                <th>Status</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {/* 1st installment — already paid */}
-                              <tr className="table-success">
-                                <td><strong>1st Installment</strong></td>
-                                <td>₹{parseFloat(formData.paid_fee) || 0}</td>
-                                <td>{formData.joining_date || 'Joining date'}</td>
-                                <td><span className="badge bg-success">✓ Paid Today</span></td>
-                              </tr>
-
-                              {/* 2nd installment */}
-                              <tr>
-                                <td><strong>2nd Installment</strong></td>
-                                <td>
-                                  <Form.Control
-                                    type="text"
-                                    size="sm"
-                                    placeholder="Amount"
-                                    value={installments[0].amount}
-                                    onChange={(e) => {
-                                      let val = e.target.value;
-                                      if (val === '') {
-                                        handleInstallmentChange(0, 'amount', '');
-                                      } else {
-                                        const numericVal = val.replace(/[^0-9]/g, '');
-                                        handleInstallmentChange(0, 'amount', numericVal);
-                                      }
-                                    }}
-                                  />
-                                </td>
-                                <td>
-                                  <Form.Control
-                                    type="date"
-                                    size="sm"
-                                    value={installments[0].due_date}
-                                    onChange={(e) => handleInstallmentChange(0, 'due_date', e.target.value)}
-                                  />
-                                </td>
-                                <td><span className="badge bg-warning text-dark">Pending</span></td>
-                              </tr>
-
-                              {/* 3rd installment — only for installment_3 */}
-                              {formData.payment_plan === 'installment_3' && (
-                                <tr>
-                                  <td><strong>3rd Installment</strong></td>
-                                  <td>
-                                    <Form.Control
-                                      type="text"
-                                      size="sm"
-                                      placeholder="Amount"
-                                      value={installments[1].amount}
-                                      onChange={(e) => {
-                                        let val = e.target.value;
-                                        if (val === '') {
-                                          handleInstallmentChange(1, 'amount', '');
-                                        } else {
-                                          const numericVal = val.replace(/[^0-9]/g, '');
-                                          handleInstallmentChange(1, 'amount', numericVal);
-                                        }
-                                      }}
-                                    />
-                                  </td>
-                                  <td>
-                                    <Form.Control
-                                      type="date"
-                                      size="sm"
-                                      value={installments[1].due_date}
-                                      onChange={(e) => handleInstallmentChange(1, 'due_date', e.target.value)}
-                                    />
-                                  </td>
-                                  <td><span className="badge bg-warning text-dark">Pending</span></td>
-                                </tr>
-                              )}
-
-                              {/* Total row */}
-                              <tr className="table-light fw-bold">
-                                <td>Total</td>
-                                <td className={Math.abs(getTotalInstallmentSum() - (parseFloat(formData.total_fee) || 0)) < 1 ? 'text-success' : 'text-danger'}>
-                                  ₹{getTotalInstallmentSum()}
-                                </td>
-                                <td colSpan={2}></td>
-                              </tr>
-                            </tbody>
-                          </Table>
-
-                          <small className="text-muted mt-2 d-block">
-                            ℹ️ Due date par student ko auto email + WhatsApp reminder bheja jayega
-                          </small>
-                        </div>
-                      </Col>
-                    )}
-
+                  {formData.payment_plan !== 'full' && (
                     <Col md={12}>
-                      <Form.Group>
-                        <Form.Label>Remarks (Optional)</Form.Label>
-                        <Form.Control as="textarea" name="remarks" rows="2" placeholder="Any additional information..." value={formData.remarks} onChange={handleChange} />
-                      </Form.Group>
+                      <div className="sr2-inst-wrap">
+                        <div className="sr2-inst-head">
+                          <span className="sr2-inst-title">📅 Installment Schedule</span>
+                          <button type="button" className="sr2-autofill" onClick={autoFillLastInstallment}>
+                            ⚡ Auto-fill Last
+                          </button>
+                        </div>
+                        <table className="sr2-table">
+                          <thead>
+                            <tr>
+                              <th>Installment</th>
+                              <th>Amount (₹)</th>
+                              <th>Due Date</th>
+                              <th>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr className="paid-row">
+                              <td><strong>1st Installment</strong></td>
+                              <td style={{ color: '#16a34a', fontWeight: 600 }}>₹{parseFloat(formData.paid_fee) || 0}</td>
+                              <td style={{ color: '#94a3b8', fontSize: '0.8rem' }}>{formData.joining_date || '—'}</td>
+                              <td><span className="sr2-badge sr2-badge-green">✓ Paid Today</span></td>
+                            </tr>
+                            <tr>
+                              <td><strong>2nd Installment</strong></td>
+                              <td>
+                                <input className="sr2-tbl-input" type="text" placeholder="Enter amount"
+                                  value={installments[0].amount}
+                                  onChange={(e) => { const v = e.target.value; handleInstallmentChange(0, 'amount', v === '' ? '' : v.replace(/[^0-9]/g, '')); }} />
+                               </td>
+                              <td>
+                                <input className="sr2-tbl-input" type="date"
+                                  value={installments[0].due_date}
+                                  onChange={(e) => handleInstallmentChange(0, 'due_date', e.target.value)} />
+                               </td>
+                              <td><span className="sr2-badge sr2-badge-yellow">Pending</span></td>
+                            </tr>
+                            {formData.payment_plan === 'installment_3' && (
+                              <tr>
+                                <td><strong>3rd Installment</strong></td>
+                                <td>
+                                  <input className="sr2-tbl-input" type="text" placeholder="Enter amount"
+                                    value={installments[1].amount}
+                                    onChange={(e) => { const v = e.target.value; handleInstallmentChange(1, 'amount', v === '' ? '' : v.replace(/[^0-9]/g, '')); }} />
+                                 </td>
+                                <td>
+                                  <input className="sr2-tbl-input" type="date"
+                                    value={installments[1].due_date}
+                                    onChange={(e) => handleInstallmentChange(1, 'due_date', e.target.value)} />
+                                 </td>
+                                <td><span className="sr2-badge sr2-badge-yellow">Pending</span></td>
+                              </tr>
+                            )}
+                            <tr className="total-row">
+                              <td>Total</td>
+                              <td className={amountMatch ? 'sr2-amt-ok' : 'sr2-amt-err'}>
+                                ₹{getTotalInstallmentSum()}
+                                <span style={{ fontSize: '0.72rem', marginLeft: 6, fontWeight: 400 }}>
+                                  {amountMatch ? '✓ matches total' : `≠ ₹${formData.total_fee || 0}`}
+                                </span>
+                              </td>
+                              <td colSpan={2} />
+                            </tr>
+                          </tbody>
+                        </table>
+                        <div className="sr2-note">
+                          ℹ️ Student ko due date par automatic email + WhatsApp reminder bheja jayega
+                        </div>
+                      </div>
                     </Col>
-                  </Row>
+                  )}
 
-                  <div className="mt-4 d-flex justify-content-between">
-                    <Button variant="secondary" onClick={handleBack}>
-                      <FaArrowLeft className="me-2" /> Back
-                    </Button>
-                    <div>
-                      <Button variant="outline-secondary" onClick={handleReset} className="me-2">
-                        <FaRedo className="me-2" /> Reset Form
-                      </Button>
-                      <Button variant="success" type="submit" disabled={loading}>
-                        <FaSave className="me-2" /> {loading ? 'Saving...' : 'Save Student'}
-                      </Button>
+                  <Col md={12}>
+                    <div className="sr2-fg">
+                      <label className="sr2-label">Remarks (Optional)</label>
+                      <textarea className="sr2-textarea" name="remarks" rows="3"
+                        placeholder="Any additional information..."
+                        value={formData.remarks} onChange={handleChange} />
                     </div>
+                  </Col>
+                </Row>
+
+                <div className="sr2-actions">
+                  <button type="button" className="sr2-btn sr2-btn-ghost" onClick={handleBack}>
+                    <FaArrowLeft /> Back
+                  </button>
+                  <div className="sr2-actions-right">
+                    <button type="button" className="sr2-btn sr2-btn-outline" onClick={handleReset}>
+                      <FaRedo /> Reset
+                    </button>
+                    <button type="submit" className="sr2-btn sr2-btn-success" disabled={loading}>
+                      <FaSave /> {loading ? 'Saving...' : 'Save Student'}
+                    </button>
                   </div>
                 </div>
-              </Form>
-            </Card.Body>
-          </Card>
-        </Col>
-      </Row>
+              </div>
+
+            </form>
+          </div>
+        </div>
+      </div>
 
       {/* Success Modal */}
-      <Modal show={showSuccessModal} onHide={() => setShowSuccessModal(false)} centered>
-        <Modal.Header closeButton className="bg-success text-white">
-          <Modal.Title><FaCheckCircle className="me-2" /> Registration Successful!</Modal.Title>
+      <Modal show={showSuccessModal} onHide={() => setShowSuccessModal(false)} centered className="sr2-modal">
+        <Modal.Header closeButton>
+          <Modal.Title>
+            <FaCheckCircle style={{ color: '#16a34a', marginRight: 8 }} /> Registration Successful
+          </Modal.Title>
         </Modal.Header>
-        <Modal.Body className="text-center py-4">
-          <FaCheckCircle className="text-success" size={64} />
-          <h4 className="mt-3">Student Registered Successfully!</h4>
-          <p className="text-muted">
-            Student has been registered successfully.
-          </p>
-          <div className="mt-4">
-            <Button variant="primary" onClick={() => { setShowSuccessModal(false); handleReset(); }}>
-              Register Another Student
-            </Button>
+        <Modal.Body>
+          <div className="sr2-modal-body">
+            <div className="sr2-modal-icon-wrap">
+              <FaCheckCircle className="sr2-modal-icon" />
+            </div>
+            <div className="sr2-modal-title">Student Registered Successfully!</div>
+            <div className="sr2-modal-text">Student has been enrolled and all details have been saved.</div>
+            <div style={{ marginTop: '24px' }}>
+              <button className="sr2-btn sr2-btn-primary"
+                onClick={() => { setShowSuccessModal(false); handleReset(); }}>
+                Register Another Student
+              </button>
+            </div>
           </div>
         </Modal.Body>
       </Modal>
-    </Container>
+    </div>
   );
 };
 

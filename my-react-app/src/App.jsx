@@ -4,7 +4,7 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './App.css';
-
+import Attendance from './pages/Attendance';
 import { AuthProvider } from './context/AuthContext';
 import PrivateRoute from './components/PrivateRoute';
 import AdminRoute from './pages/admin/AdminRoute';
@@ -66,6 +66,17 @@ function App() {
               </PrivateRoute>
             }
           />
+          <Route
+  path="/attendance"
+  element={
+    <PrivateRoute>
+      <>
+        <Navbar />
+        <Attendance />
+      </>
+    </PrivateRoute>
+  }
+/>
           <Route
             path="/call-logs"
             element={

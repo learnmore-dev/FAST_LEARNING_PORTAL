@@ -1,0 +1,10 @@
+html, body, #root {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse 70% 50% at 8%   8%,  rgba(199,210,254,0.55) 0%, transparent 65%),
+    radial-gradient(ellipse 55% 40% at 92%  6%,  rgba(186,230,253,0.50) 0%, transparent 65%),
+    radial-gradient(ellipse 55% 50% at 90% 92%,  rgba(167,243,208,0.45) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 40% at  4% 92%,  rgba(221,214,254,0.45) 0%, transparent 65%),
+    #f5f7ff !important;
+  background-attachment: fixed !important;
+}

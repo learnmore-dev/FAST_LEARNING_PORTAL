@@ -13,6 +13,7 @@ import { toast } from 'react-toastify';
 import CreatableSelect from 'react-select/creatable';
 import { getEnquiries, createEnquiry } from '../services/api';
 import CourseFeeModal from '../components/CourseFeeModal';
+import '../components/EnquiryList.css';
 
 // ✅ Course options list
 const COURSE_OPTIONS = [
@@ -37,46 +38,52 @@ const COURSE_OPTIONS = [
 const selectStyles = {
   control: (base, state) => ({
     ...base,
-    borderColor: state.isFocused ? '#86b7fe' : '#dee2e6',
-    boxShadow: state.isFocused ? '0 0 0 0.25rem rgba(13,110,253,.25)' : 'none',
-    borderRadius: '0.375rem',
+    borderColor: state.isFocused ? '#3b82f6' : '#cbd5e1',
+    boxShadow: state.isFocused ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
+    borderRadius: '8px',
     minHeight: '38px',
-    fontSize: '0.875rem',
-    '&:hover': { borderColor: '#86b7fe' },
+    fontSize: '0.83rem',
+    fontFamily: "'Sora', sans-serif",
+    '&:hover': { borderColor: '#3b82f6' },
   }),
   option: (base, state) => ({
     ...base,
-    fontSize: '0.875rem',
-    backgroundColor: state.isSelected ? '#0d6efd' : state.isFocused ? '#e8f0fe' : '#fff',
-    color: state.isSelected ? '#fff' : '#212529',
+    fontSize: '0.82rem',
+    fontFamily: "'Sora', sans-serif",
+    backgroundColor: state.isSelected ? '#0f172a' : state.isFocused ? '#eff6ff' : '#fff',
+    color: state.isSelected ? '#fff' : '#0f172a',
     cursor: 'pointer',
   }),
   multiValue: (base) => ({
     ...base,
-    backgroundColor: '#e8f0fe',
-    borderRadius: '4px',
+    backgroundColor: '#eff6ff',
+    borderRadius: '5px',
+    border: '1px solid #bfdbfe',
   }),
   multiValueLabel: (base) => ({
     ...base,
-    color: '#0d6efd',
-    fontWeight: '500',
-    fontSize: '0.8rem',
+    color: '#1d4ed8',
+    fontWeight: '600',
+    fontSize: '0.75rem',
+    fontFamily: "'Sora', sans-serif",
   }),
   multiValueRemove: (base) => ({
     ...base,
-    color: '#0d6efd',
-    '&:hover': { backgroundColor: '#0d6efd', color: '#fff' },
+    color: '#1d4ed8',
+    '&:hover': { backgroundColor: '#1d4ed8', color: '#fff' },
   }),
   placeholder: (base) => ({
     ...base,
-    color: '#adb5bd',
-    fontSize: '0.875rem',
+    color: '#94a3b8',
+    fontSize: '0.83rem',
+    fontFamily: "'Sora', sans-serif",
   }),
   menu: (base) => ({
     ...base,
-    borderRadius: '0.375rem',
-    boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+    borderRadius: '8px',
+    boxShadow: '0 10px 40px rgba(0,0,0,0.12)',
     zIndex: 9999,
+    fontFamily: "'Sora', sans-serif",
   }),
 };
 
@@ -206,29 +213,33 @@ const EnquiryList = () => {
 
   if (loading && enquiries.length === 0) {
     return (
-      <div className="d-flex justify-content-center align-items-center" style={{ height: '50vh' }}>
-        <Spinner animation="border" variant="primary" />
+      <div className="loading-screen">
+        <Spinner animation="border" />
+        <p>Loading enquiries…</p>
       </div>
     );
   }
 
   return (
-    <Container fluid className="mt-4">
+    <Container fluid className="enquiry-page-wrapper">
       <Row className="g-4">
 
-        {/* Filters Sidebar */}
+        {/* ── Filters Sidebar ─────────────────────── */}
         <Col md={3}>
           <Card className="filter-card">
-            <Card.Header><FaFilter className="me-2" /> Filters</Card.Header>
+            <Card.Header>
+              <FaFilter /> Filters
+            </Card.Header>
             <Card.Body>
               <Form>
+
                 <Form.Group className="mb-3">
                   <Form.Label>Counselor</Form.Label>
                   <Form.Select name="counselor" value={filters.counselor} onChange={handleFilterChange}>
                     <option value="">All Counselors</option>
                     {filterOptions.counselors.map(c => <option key={c} value={c}>{c}</option>)}
                   </Form.Select>
-                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('counselor')}>Reset</Button>
+                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('counselor')}>↺ Reset</Button>
                 </Form.Group>
 
                 <Form.Group className="mb-3">
@@ -237,7 +248,7 @@ const EnquiryList = () => {
                     <option value="">All Courses</option>
                     {filterOptions.courses.map(c => <option key={c} value={c}>{c}</option>)}
                   </Form.Select>
-                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('course')}>Reset</Button>
+                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('course')}>↺ Reset</Button>
                 </Form.Group>
 
                 <Form.Group className="mb-3">
@@ -250,7 +261,7 @@ const EnquiryList = () => {
                     <option>Closed</option>
                     <option>Joined</option>
                   </Form.Select>
-                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('status')}>Reset</Button>
+                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('status')}>↺ Reset</Button>
                 </Form.Group>
 
                 <Form.Group className="mb-3">
@@ -264,7 +275,7 @@ const EnquiryList = () => {
                     <option>Website</option>
                     <option>Social Media</option>
                   </Form.Select>
-                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('source')}>Reset</Button>
+                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('source')}>↺ Reset</Button>
                 </Form.Group>
 
                 <Form.Group className="mb-3">
@@ -276,7 +287,7 @@ const EnquiryList = () => {
                     <option>Corporate</option>
                     <option>Hybrid</option>
                   </Form.Select>
-                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('training_mode')}>Reset</Button>
+                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('training_mode')}>↺ Reset</Button>
                 </Form.Group>
 
                 <Form.Group className="mb-3">
@@ -288,17 +299,17 @@ const EnquiryList = () => {
                     <option>Marathahalli</option>
                     <option>Online</option>
                   </Form.Select>
-                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('branch')}>Reset</Button>
+                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('branch')}>↺ Reset</Button>
                 </Form.Group>
 
                 <Form.Group className="mb-3">
                   <Form.Label>Created On</Form.Label>
                   <div className="date-range-container">
                     <Form.Control type="date" name="created_start" value={filters.created_start} onChange={handleFilterChange} />
-                    <span className="text-muted">to</span>
+                    <span className="text-muted" style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}>to</span>
                     <Form.Control type="date" name="created_end" value={filters.created_end} onChange={handleFilterChange} />
                   </div>
-                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetDateRange('created_start', 'created_end')}>Reset</Button>
+                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetDateRange('created_start', 'created_end')}>↺ Reset</Button>
                 </Form.Group>
 
                 <Form.Group className="mb-3">
@@ -307,44 +318,87 @@ const EnquiryList = () => {
                     <option value="">All Cities</option>
                     {filterOptions.cities.map(c => <option key={c} value={c}>{c}</option>)}
                   </Form.Select>
-                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('city')}>Reset</Button>
+                  <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('city')}>↺ Reset</Button>
                 </Form.Group>
 
-                <Button variant="warning" className="w-100 mb-3" onClick={() => setShowFeeModal(true)}>
-                  <FaRupeeSign className="me-2" /> Check Course Fee
+                <Button variant="warning" className="w-100 mb-2" onClick={() => setShowFeeModal(true)}>
+                  <FaRupeeSign /> Check Course Fee
                 </Button>
                 <Button variant="primary" className="w-100" onClick={applyFilters}>
                   Apply Filters
                 </Button>
+
               </Form>
             </Card.Body>
           </Card>
         </Col>
 
-        {/* Enquiries Table */}
+        {/* ── Main Content ─────────────────────────── */}
         <Col md={9}>
+
+          {/* Stats strip */}
+          <div className="stats-strip">
+            <div className="stats-strip-item">
+              <div className="stat-val">{pagination.total}</div>
+              <div className="stat-lbl">Total</div>
+            </div>
+            <div className="stats-strip-item">
+              <div className="stat-val" style={{ color: '#c2410c' }}>
+                {enquiries.filter(e => e.status === 'Today').length}
+              </div>
+              <div className="stat-lbl">Today</div>
+            </div>
+            <div className="stats-strip-item">
+              <div className="stat-val" style={{ color: '#1d4ed8' }}>
+                {enquiries.filter(e => e.status === 'In Progress').length}
+              </div>
+              <div className="stat-lbl">In Progress</div>
+            </div>
+            <div className="stats-strip-item">
+              <div className="stat-val" style={{ color: '#065f46' }}>
+                {enquiries.filter(e => e.status === 'Joined').length}
+              </div>
+              <div className="stat-lbl">Joined</div>
+            </div>
+            <div className="stats-strip-item">
+              <div className="stat-val" style={{ color: '#475569' }}>
+                {enquiries.filter(e => e.status === 'Closed').length}
+              </div>
+              <div className="stat-lbl">Closed</div>
+            </div>
+          </div>
+
+          {/* Action Bar */}
           <div className="action-bar d-flex justify-content-between align-items-center flex-wrap">
             <div className="d-flex gap-2 flex-wrap">
               <Button variant="warning" onClick={() => setShowFeeModal(true)}>
-                <FaRupeeSign className="me-2" /> Check Course Fee
+                <FaRupeeSign /> Check Course Fee
               </Button>
               <Button variant="success">
-                <FaBan className="me-2" /> Mark Spam / Duplicate
+                <FaBan /> Mark Spam / Duplicate
               </Button>
             </div>
+
             <Form className="d-flex gap-2 align-items-center">
               <Form.Control
-                type="text" name="mobile" placeholder="Search Mobile"
-                value={filters.mobile} onChange={handleFilterChange}
-                style={{ width: '180px' }}
+                type="text"
+                name="mobile"
+                placeholder="Search by mobile…"
+                value={filters.mobile}
+                onChange={handleFilterChange}
+                style={{ width: '190px' }}
               />
-              <Button variant="primary" onClick={applyFilters}><FaSearch /></Button>
+              <Button variant="primary" onClick={applyFilters}>
+                <FaSearch />
+              </Button>
             </Form>
+
             <Button variant="primary" onClick={() => setShowAddModal(true)}>
               <FaPlus /> Add New Enquiry
             </Button>
           </div>
 
+          {/* Table Card */}
           <Card className="data-card">
             <div className="table-responsive">
               <Table hover className="mb-0">
@@ -361,9 +415,11 @@ const EnquiryList = () => {
                 <tbody>
                   {enquiries.length === 0 ? (
                     <tr>
-                      <td colSpan="6" className="text-center py-5">
-                        <FaInbox size={32} className="text-muted mb-3" /><br />
-                        <span className="text-muted">No enquiries found</span>
+                      <td colSpan="6">
+                        <div className="empty-state">
+                          <FaInbox size={36} />
+                          <span>No enquiries found</span>
+                        </div>
                       </td>
                     </tr>
                   ) : (
@@ -371,19 +427,19 @@ const EnquiryList = () => {
                       <tr key={enquiry.id}>
                         <td>
                           <Link to={`/enquiries/${enquiry.id}`} className="enquiry-link">
-                            <FaUserCircle /> {enquiry.name}
+                            <FaUserCircle size={14} /> {enquiry.name}
                           </Link>
                         </td>
                         <td>
                           <a href={`tel:${enquiry.mobile}`} className="mobile-link">
-                            <FaPhone /> {enquiry.mobile}
+                            <FaPhone size={11} /> {enquiry.mobile}
                           </a>
                         </td>
                         <td>
                           <div className="d-flex flex-wrap gap-1">
                             {enquiry.course && enquiry.course.split(',').map((course, idx) => (
                               <Badge key={idx} bg="info" text="dark">
-                                <FaBook className="me-1" size={10} />
+                                <FaBook size={9} className="me-1" />
                                 {course.trim()}
                               </Badge>
                             ))}
@@ -396,17 +452,17 @@ const EnquiryList = () => {
                         </td>
                         <td>
                           {enquiry.next_followup ? (
-                            <span className="text-primary">
-                              <FaCalendarAlt className="me-1" />
+                            <span style={{ color: '#1d4ed8', fontSize: '0.8rem', fontWeight: 500 }}>
+                              <FaCalendarAlt className="me-1" size={11} />
                               {new Date(enquiry.next_followup).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
                             </span>
-                          ) : <span className="text-muted">-</span>}
+                          ) : <span className="text-muted">—</span>}
                         </td>
                         <td>
-                          <small className="text-muted">
-                            <FaClock className="me-1" />
+                          <span style={{ color: '#64748b', fontSize: '0.78rem' }}>
+                            <FaClock className="me-1" size={11} />
                             {new Date(enquiry.created_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
-                          </small>
+                          </span>
                         </td>
                       </tr>
                     ))
@@ -415,26 +471,83 @@ const EnquiryList = () => {
               </Table>
             </div>
 
-            {pagination.total_pages > 1 && (
+            {enquiries.length > 0 && (
               <div className="pagination-container">
-                <div>
-                  Showing {((pagination.page - 1) * pagination.page_size) + 1} - {Math.min(pagination.page * pagination.page_size, pagination.total)} of {pagination.total} entries
+                <div className="pagination-info">
+                  Showing&nbsp;
+                  <strong>{((pagination.page - 1) * pagination.page_size) + 1}</strong>
+                  &nbsp;–&nbsp;
+                  <strong>{Math.min(pagination.page * pagination.page_size, pagination.total)}</strong>
+                  &nbsp;of&nbsp;<strong>{pagination.total}</strong>&nbsp;entries
                 </div>
-                <Pagination>
-                  <Pagination.Prev onClick={() => loadEnquiries(pagination.page - 1)} disabled={pagination.page === 1} />
-                  {[...Array(Math.min(5, pagination.total_pages))].map((_, i) => {
-                    let pageNum;
-                    if (pagination.total_pages <= 5) pageNum = i + 1;
-                    else if (pagination.page <= 3) pageNum = i + 1;
-                    else if (pagination.page >= pagination.total_pages - 2) pageNum = pagination.total_pages - 4 + i;
-                    else pageNum = pagination.page - 2 + i;
-                    return (
-                      <Pagination.Item key={pageNum} active={pageNum === pagination.page} onClick={() => loadEnquiries(pageNum)}>
-                        {pageNum}
-                      </Pagination.Item>
-                    );
-                  })}
-                  <Pagination.Next onClick={() => loadEnquiries(pagination.page + 1)} disabled={pagination.page === pagination.total_pages} />
+
+                <Pagination className="mb-0">
+                  {/* First Page */}
+                  <Pagination.First
+                    onClick={() => loadEnquiries(1)}
+                    disabled={pagination.page === 1}
+                  />
+                  {/* Prev */}
+                  <Pagination.Prev
+                    onClick={() => loadEnquiries(pagination.page - 1)}
+                    disabled={pagination.page === 1}
+                  />
+
+                  {/* Page Numbers */}
+                  {(() => {
+                    const total = pagination.total_pages;
+                    const current = pagination.page;
+                    const delta = 2; // pages on each side
+                    const pages = [];
+
+                    let start = Math.max(1, current - delta);
+                    let end   = Math.min(total, current + delta);
+
+                    // always show at least 5 pages if available
+                    if (end - start < 4) {
+                      if (start === 1) end = Math.min(total, start + 4);
+                      else start = Math.max(1, end - 4);
+                    }
+
+                    if (start > 1) {
+                      pages.push(
+                        <Pagination.Item key={1} onClick={() => loadEnquiries(1)}>1</Pagination.Item>
+                      );
+                      if (start > 2) pages.push(<Pagination.Ellipsis key="e1" disabled />);
+                    }
+
+                    for (let p = start; p <= end; p++) {
+                      pages.push(
+                        <Pagination.Item
+                          key={p}
+                          active={p === current}
+                          onClick={() => p !== current && loadEnquiries(p)}
+                        >
+                          {p}
+                        </Pagination.Item>
+                      );
+                    }
+
+                    if (end < total) {
+                      if (end < total - 1) pages.push(<Pagination.Ellipsis key="e2" disabled />);
+                      pages.push(
+                        <Pagination.Item key={total} onClick={() => loadEnquiries(total)}>{total}</Pagination.Item>
+                      );
+                    }
+
+                    return pages;
+                  })()}
+
+                  {/* Next */}
+                  <Pagination.Next
+                    onClick={() => loadEnquiries(pagination.page + 1)}
+                    disabled={pagination.page === pagination.total_pages}
+                  />
+                  {/* Last Page */}
+                  <Pagination.Last
+                    onClick={() => loadEnquiries(pagination.total_pages)}
+                    disabled={pagination.page === pagination.total_pages}
+                  />
                 </Pagination>
               </div>
             )}
@@ -442,53 +555,75 @@ const EnquiryList = () => {
         </Col>
       </Row>
 
-      {/* Add Enquiry Modal */}
+      {/* ── Add Enquiry Modal ──────────────────────── */}
       <Modal show={showAddModal} onHide={() => setShowAddModal(false)} size="xl" centered>
-        <Modal.Header closeButton className="bg-primary text-white">
-          <Modal.Title><FaPlus className="me-2" /> Add New Enquiry</Modal.Title>
+        <Modal.Header closeButton className="bg-primary">
+          <Modal.Title><FaPlus /> Add New Enquiry</Modal.Title>
         </Modal.Header>
+
         <Form onSubmit={handleSubmitEnquiry}>
           <Modal.Body className="enquiry-modal-body">
             <Row className="g-4">
+
+              {/* Left: Comments */}
               <Col lg={6}>
                 <h6 className="section-title"><FaCommentDots /> Comments</h6>
                 <Form.Group>
                   <Form.Control
-                    as="textarea" name="comments" rows={15}
-                    placeholder="Enter detailed comments..."
-                    value={formData.comments} onChange={handleFormChange}
-                    style={{ resize: 'none' }}
+                    as="textarea"
+                    name="comments"
+                    rows={15}
+                    placeholder="Enter detailed comments about this enquiry…"
+                    value={formData.comments}
+                    onChange={handleFormChange}
+                    style={{ resize: 'none', fontSize: '0.83rem', lineHeight: '1.7' }}
                   />
-                  <Form.Text className="text-muted">
-                    <FaInfoCircle className="me-1" /> Add notes about this enquiry.
+                  <Form.Text className="text-muted" style={{ fontSize: '0.7rem' }}>
+                    <FaInfoCircle className="me-1" /> Add notes, requirements, and any relevant context.
                   </Form.Text>
                 </Form.Group>
               </Col>
 
+              {/* Right: Details */}
               <Col lg={6}>
                 <h6 className="section-title"><FaUserCircle /> Enquiry Details</h6>
+
                 <div className="text-center mb-3">
                   <img
-                    src="/images/add_enquiry_qr.png" width="120" alt="Scan to Add Enquiry"
+                    src="/images/add_enquiry_qr.png"
+                    width="110"
+                    alt="Scan to Add Enquiry"
+                    style={{ borderRadius: '10px', border: '1px solid #e2e8f0' }}
                     onError={(e) => e.target.style.display = 'none'}
                   />
-                  <p className="text-muted small mt-1">Scan to add new enquiry</p>
+                  <p className="text-muted mt-1" style={{ fontSize: '0.68rem' }}>Scan QR to add enquiry</p>
                 </div>
+
                 <Row className="g-3">
                   <Col md={6}>
                     <Form.Label>Name <span className="text-danger">*</span></Form.Label>
-                    <Form.Control type="text" name="name" required placeholder="Enter full name" value={formData.name} onChange={handleFormChange} />
+                    <Form.Control
+                      type="text" name="name" required
+                      placeholder="Full name"
+                      value={formData.name} onChange={handleFormChange}
+                    />
                   </Col>
                   <Col md={6}>
                     <Form.Label>Mobile <span className="text-danger">*</span></Form.Label>
-                    <Form.Control type="tel" name="mobile" required placeholder="Enter mobile number" value={formData.mobile} onChange={handleFormChange} />
+                    <Form.Control
+                      type="tel" name="mobile" required
+                      placeholder="Mobile number"
+                      value={formData.mobile} onChange={handleFormChange}
+                    />
                   </Col>
 
                   {/* ✅ CreatableSelect for courses */}
                   <Col md={12}>
                     <Form.Label>
                       Select Courses <span className="text-danger">*</span>
-                      <small className="text-muted ms-2">(search & select multiple)</small>
+                      <small className="text-muted ms-2" style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>
+                        (search, select or add custom)
+                      </small>
                     </Form.Label>
                     <CreatableSelect
                       isMulti
@@ -496,7 +631,7 @@ const EnquiryList = () => {
                       value={selectedCourses}
                       onChange={setSelectedCourses}
                       styles={selectStyles}
-                      placeholder="Type to search or add custom course..."
+                      placeholder="Type to search or add custom course…"
                       noOptionsMessage={({ inputValue }) =>
                         inputValue ? `Press Enter to add "${inputValue}"` : 'Start typing to search'
                       }
@@ -505,15 +640,19 @@ const EnquiryList = () => {
                       closeMenuOnSelect={false}
                     />
                     {selectedCourses.length > 0 && (
-                      <small className="text-muted mt-1 d-block">
-                        ✅ {selectedCourses.length} course(s): {selectedCourses.map(c => c.label).join(', ')}
+                      <small className="text-muted mt-1 d-block" style={{ fontSize: '0.7rem' }}>
+                        ✅ {selectedCourses.length} course(s) selected: {selectedCourses.map(c => c.label).join(', ')}
                       </small>
                     )}
                   </Col>
 
                   <Col md={6}>
                     <Form.Label>Email</Form.Label>
-                    <Form.Control type="email" name="email" placeholder="Enter email" value={formData.email} onChange={handleFormChange} />
+                    <Form.Control
+                      type="email" name="email"
+                      placeholder="Email address"
+                      value={formData.email} onChange={handleFormChange}
+                    />
                   </Col>
                   <Col md={6}>
                     <Form.Label>Source</Form.Label>
@@ -561,22 +700,30 @@ const EnquiryList = () => {
                   </Col>
                   <Col md={6}>
                     <Form.Label>City</Form.Label>
-                    <Form.Control type="text" name="city" placeholder="Enter city" value={formData.city} onChange={handleFormChange} />
+                    <Form.Control
+                      type="text" name="city"
+                      placeholder="City"
+                      value={formData.city} onChange={handleFormChange}
+                    />
                   </Col>
                   <Col md={6}>
                     <Form.Label>Next Follow-up Date</Form.Label>
-                    <Form.Control type="date" name="next_followup" value={formData.next_followup} onChange={handleFormChange} />
+                    <Form.Control
+                      type="date" name="next_followup"
+                      value={formData.next_followup} onChange={handleFormChange}
+                    />
                   </Col>
                 </Row>
               </Col>
             </Row>
           </Modal.Body>
+
           <Modal.Footer>
             <Button variant="secondary" onClick={() => setShowAddModal(false)}>
-              <FaTimes className="me-2" /> Cancel
+              <FaTimes /> Cancel
             </Button>
             <Button variant="primary" type="submit">
-              <FaSave className="me-2" /> Save Enquiry
+              <FaSave /> Save Enquiry
             </Button>
           </Modal.Footer>
         </Form>
