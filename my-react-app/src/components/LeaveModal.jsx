@@ -27,8 +27,6 @@ const OPTIONAL_HOLIDAYS = [
 
 const LEAVE_TYPES = [
   { value: 'CL',        label: 'Casual Leave',      icon: '🏠', desc: 'Max 1 per month' },
-  { value: 'SL',        label: 'Sick Leave',         icon: '🏥', desc: 'Medical / Illness' },
-  { value: 'EL',        label: 'Earned Leave',       icon: '✈️', desc: 'Planned vacation' },
   { value: 'OH',        label: 'Optional Holiday',   icon: '🎉', desc: 'Max 5 per year' },
   { value: 'MH',        label: 'Mandatory Holiday',  icon: '🏛️', desc: '5 fixed dates in 2026' },
   { value: 'WEEKOFF',   label: 'Week Off',           icon: '😴', desc: 'Weekend / Compensatory off' },

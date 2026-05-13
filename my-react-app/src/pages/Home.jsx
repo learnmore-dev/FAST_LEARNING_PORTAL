@@ -113,7 +113,12 @@ const Home = () => {
   const todayRecord = attendance?.today?.[0];
   const workHours   = attendance?.today_working_hours || '0h 00m';
   const lastAction  = todayRecord?.action || null;
-  const isPresent   = !!lastAction;
+  const todayStatus = (attendance?.today_status || '').toLowerCase();
+  const isPresent   = todayStatus === 'present';
+  const isHalfDay   = todayStatus === 'half_day';
+  const statusLabel = isPresent ? 'Present' : isHalfDay ? 'Half Day' : lastAction ? 'Absent' : 'Not Marked';
+  const statusBg    = isPresent ? '#dcfce7' : isHalfDay ? '#fef3c7' : '#fee2e2';
+  const statusColor = isPresent ? '#16a34a' : isHalfDay ? '#b45309' : '#ef4444';
   const followups   = alerts?.followups || [];
   const feeDue      = alerts?.fee_due_students || [];
   const pagedFeeDue   = feeDue.slice((feeDuePage - 1) * PAGE_SIZE, feeDuePage * PAGE_SIZE);
@@ -150,8 +155,8 @@ const Home = () => {
           <div style={S.card}>
             <div style={S.cardHead}>
               <span style={S.cardTitle}>📋 Today's Attendance</span>
-              <span style={{ background: isPresent ? '#dcfce7' : '#fee2e2', color: isPresent ? '#16a34a' : '#ef4444', fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 20 }}>
-                {isPresent ? '● Present' : '● Not Marked'}
+              <span style={{ background: statusBg, color: statusColor, fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 20 }}>
+                ● {statusLabel}
               </span>
             </div>
 

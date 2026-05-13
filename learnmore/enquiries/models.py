@@ -266,8 +266,6 @@ class Leave(models.Model):
     ]
     LEAVE_TYPE_CHOICES = [
         ('CL', 'Casual Leave'),
-        ('SL', 'Sick Leave'),
-        ('EL', 'Earned Leave'),
         ('OH', 'Optional Holiday'),
         ('MH',      'Mandatory Holiday'), 
         ('WEEKOFF', 'Week Off'), 
