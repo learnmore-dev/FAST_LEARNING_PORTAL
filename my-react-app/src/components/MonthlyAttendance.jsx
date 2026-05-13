@@ -77,9 +77,21 @@ const MonthlyAttendance = ({
 
     let status, badgeEl;
 
-    if (att) {
-      status = 'present';
-      badgeEl = <Badge bg="success">Present</Badge>;
+    if (isFuture && !leave) {
+      status = 'upcoming';
+      badgeEl = <span className="text-muted small">—</span>;
+
+    } else if (att) {
+      const attStatus = (att.status || '').toLowerCase();
+      status = attStatus || 'absent';
+
+      if (attStatus === 'present') {
+        badgeEl = <Badge bg="success">Present</Badge>;
+      } else if (attStatus === 'half_day') {
+        badgeEl = <Badge bg="warning" text="dark">Half Day</Badge>;
+      } else {
+        badgeEl = <Badge bg="danger">Absent</Badge>;
+      }
 
     } else if (leave) {
       // ✅ Leave shown with full label + status
@@ -98,10 +110,6 @@ const MonthlyAttendance = ({
           {leave.status !== 'approved' ? ` (${leave.status.toUpperCase()})` : ''}
         </Badge>
       );
-
-    } else if (isFuture) {
-      status = 'upcoming';
-      badgeEl = <span className="text-muted small">—</span>;
 
     } else {
       status = 'absent';

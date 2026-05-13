@@ -137,6 +137,32 @@ class GroupDetailView(generics.RetrieveUpdateDestroyAPIView):
 # ============================================================
 # ATTENDANCE
 # ============================================================
+# ============================================================
+# ATTENDANCE STATUS HELPER
+# ============================================================
+def get_attendance_status(has_start, has_end, seconds):
+    """
+    Rules:
+    - No login           → absent
+    - Login but no logout → absent  
+    - < 5 hours          → absent
+    - 5h to < 9h         → half_day
+    - >= 9h              → present
+    """
+    if not has_start:
+        return "absent"
+    if not has_end or seconds == 0:
+        return "absent"       # login kiya lekin logout nahi kiya
+    if seconds < 5 * 3600:
+        return "absent"       # 5 ghante se kam
+    if seconds < 9 * 3600:
+        return "half_day"     # 5 se 9 ghante ke beech
+    return "present"
+
+
+# ============================================================
+# ATTENDANCE
+# ============================================================
 class AttendanceView(APIView):
     """Every user — sirf apna attendance dekhega aur mark karega"""
     permission_classes = [IsAuthenticated]
@@ -168,7 +194,12 @@ class AttendanceView(APIView):
             local_created = localtime(log.created_at)
             date_key = str(local_created.date())
             if date_key not in daily_data:
-                daily_data[date_key] = {"date": date_key, "start": None, "end": None, "hours_seconds": 0}
+                daily_data[date_key] = {
+                    "date":         date_key,
+                    "start":        None,
+                    "end":          None,
+                    "hours_seconds": 0,
+                }
             if log.action == "IN":
                 last_in_time = local_created
                 if not daily_data[date_key]["start"]:
@@ -180,11 +211,18 @@ class AttendanceView(APIView):
                 total_month_seconds += worked
                 last_in_time = None
 
+        # ✅ Build monthly_summary with status
         monthly_summary = []
         for d in daily_data.values():
-            d["hours"] = fmt(d["hours_seconds"])
+            d["hours"]  = fmt(d["hours_seconds"])
+            d["status"] = get_attendance_status(
+                has_start = bool(d["start"]),
+                has_end   = bool(d["end"]),
+                seconds   = d["hours_seconds"],
+            )
             monthly_summary.append(d)
 
+        # Today's working seconds
         today_working_seconds = 0
         last_in_today = None
         for log in today_qs:
@@ -194,6 +232,14 @@ class AttendanceView(APIView):
             elif log.action == "OUT" and last_in_today:
                 today_working_seconds += (local_created - last_in_today).total_seconds()
                 last_in_today = None
+
+        # ✅ Today's live status (useful for frontend badge)
+        today_entry = daily_data.get(str(today), {})
+        today_status = get_attendance_status(
+            has_start = bool(today_entry.get("start")),
+            has_end   = bool(today_entry.get("end")),
+            seconds   = today_entry.get("hours_seconds", 0),
+        )
 
         # Leave map for current month
         first_day = today.replace(day=1)
@@ -215,8 +261,8 @@ class AttendanceView(APIView):
                 if curr.month == today.month:
                     leave_map[str(curr)] = {
                         'leave_type': leave.leave_type,
-                        'status': leave.status,
-                        'duration': leave.duration,
+                        'status':     leave.status,
+                        'duration':   leave.duration,
                     }
                 curr += dt_mod.timedelta(days=1)
 
@@ -232,10 +278,11 @@ class AttendanceView(APIView):
             "today":               AttendanceSerializer(today_qs, many=True).data,
             "monthly_summary":     monthly_summary,
             "today_working_hours": fmt(today_working_seconds) if today_working_seconds else None,
+            "today_status":        today_status,   # ✅ new field
             "total_month_hours":   fmt(total_month_seconds),
             "leave_map":           leave_map,
             "oh_used_this_year":   oh_used,
-            "oh_limit":            4,
+            "oh_limit":            5,
         })
 
     def post(self, request):
@@ -245,7 +292,6 @@ class AttendanceView(APIView):
                 {"error": "action must be IN or OUT"},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        # Double IN check — agar already IN hai aur phir IN maara
         last_log = Attendance.objects.filter(user=request.user).order_by("-created_at").first()
         if last_log and last_log.action == action:
             return Response(
@@ -253,9 +299,7 @@ class AttendanceView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         attendance = Attendance.objects.create(user=request.user, action=action)
-        return Response(AttendanceSerializer(attendance).data, status=status.HTTP_201_CREATED)
-# ============================================================
-# ADMIN ATTENDANCE — Sabhi users ka, filters ke saath
+        return Response(AttendanceSerializer(attendance).data, status=status.HTTP_201_CREATED)# ADMIN ATTENDANCE — Sabhi users ka, filters ke saath
 # ============================================================
 class AdminAttendanceView(APIView):
     """Sirf Admin — kisi bhi user ka attendance filter karke dekh sakta hai"""
@@ -267,29 +311,32 @@ class AdminAttendanceView(APIView):
 
         qs = Attendance.objects.all().order_by("-created_at")
 
-        # Filters
         user_id = request.query_params.get("user_id")
-        month = request.query_params.get("month")     # format: 2025-04
-        date = request.query_params.get("date")       # format: 2025-04-04
+        month = request.query_params.get("month")     # 2026-05
+        date = request.query_params.get("date")       # 2026-05-12
 
         range_start = None
         range_end = None
 
         if user_id:
             qs = qs.filter(user_id=user_id)
+
         if month:
             year, m = map(int, month.split("-"))
             range_start = dt_mod.date(year, m, 1)
+
             if m == 12:
                 range_end = dt_mod.date(year + 1, 1, 1) - dt_mod.timedelta(days=1)
             else:
                 range_end = dt_mod.date(year, m + 1, 1) - dt_mod.timedelta(days=1)
+
             qs = qs.filter(created_at__year=year, created_at__month=m)
+
         if date:
             exact_date = dt_mod.datetime.strptime(date, "%Y-%m-%d").date()
             range_start = exact_date
             range_end = exact_date
-            qs = qs.filter(created_at__date=date)
+            qs = qs.filter(created_at__date=exact_date)
 
         def fmt(seconds):
             h = int(seconds // 3600)
@@ -299,6 +346,7 @@ class AdminAttendanceView(APIView):
         if not range_start or not range_end:
             today = localdate()
             range_start = today.replace(day=1)
+
             if today.month == 12:
                 range_end = dt_mod.date(today.year + 1, 1, 1) - dt_mod.timedelta(days=1)
             else:
@@ -308,20 +356,21 @@ class AdminAttendanceView(APIView):
         if user_id:
             users_qs = users_qs.filter(id=user_id)
 
-        leaves_qs = Leave.objects.exclude(status='rejected')
+        leaves_qs = Leave.objects.exclude(status="rejected")
         if user_id:
             leaves_qs = leaves_qs.filter(user_id=user_id)
+
         leaves_qs = leaves_qs.filter(
             from_date__lte=range_end,
             to_date__gte=range_start,
         )
 
-        # Per-user daily summary with ALL dates in range
         user_daily = defaultdict(dict)
         total_seconds_per_user = defaultdict(int)
 
         all_dates = []
         current_date = range_start
+
         while current_date <= range_end:
             all_dates.append(current_date)
             current_date += timedelta(days=1)
@@ -335,16 +384,19 @@ class AdminAttendanceView(APIView):
                     "end": None,
                     "hours_seconds": 0,
                     "hours": "-",
+                    "status": "absent",
                     "is_leave": False,
                     "leave_type": "",
                     "leave_status": "",
                 }
 
         last_in = {}
+
         for log in qs.order_by("created_at"):
             local_created = localtime(log.created_at)
             uid = log.user_id
             date_key = str(local_created.date())
+
             if uid not in user_daily or date_key not in user_daily[uid]:
                 continue
 
@@ -352,38 +404,64 @@ class AdminAttendanceView(APIView):
 
             if log.action == "IN":
                 last_in[uid] = local_created
+
                 if not entry["start"]:
                     entry["start"] = local_created.strftime("%I:%M %p")
+
             elif log.action == "OUT" and last_in.get(uid):
                 entry["end"] = local_created.strftime("%I:%M %p")
+
                 worked = (local_created - last_in[uid]).total_seconds()
+
                 entry["hours_seconds"] += worked
                 total_seconds_per_user[uid] += worked
                 entry["hours"] = fmt(entry["hours_seconds"])
+
                 last_in[uid] = None
 
         for leave in leaves_qs:
             current = max(leave.from_date, range_start)
             leave_end = min(leave.to_date, range_end)
+
             while current <= leave_end:
                 date_key = str(current)
+
                 if leave.user_id in user_daily and date_key in user_daily[leave.user_id]:
                     entry = user_daily[leave.user_id][date_key]
+
                     if not entry["start"]:
                         entry["is_leave"] = True
                         entry["leave_type"] = leave.leave_type
                         entry["leave_status"] = leave.status
                         entry["hours"] = "-"
+
                 current += timedelta(days=1)
 
-        # All users list (for dropdown in frontend)
+        today = localdate()
+
+        # ✅ FINAL STATUS CALCULATION
+        for uid, days in user_daily.items():
+            for date_key, entry in days.items():
+                entry_date = dt_mod.datetime.strptime(date_key, "%Y-%m-%d").date()
+
+                if entry_date > today and not entry["is_leave"]:
+                    entry["status"] = "future"
+                elif entry["is_leave"]:
+                    entry["status"] = "leave"
+                else:
+                    entry["status"] = get_attendance_status(
+                        has_start=bool(entry["start"]),
+                        has_end=bool(entry["end"]),
+                        seconds=entry["hours_seconds"],
+                    )
+
         all_users = list(User.objects.all().values("id", "username", "email"))
 
         return Response({
-            "results":              AttendanceSerializer(qs, many=True).data,
-            "total_records":        qs.count(),
-            "all_users":            all_users,
-            "user_daily_summary":   {
+            "results": AttendanceSerializer(qs, many=True).data,
+            "total_records": qs.count(),
+            "all_users": all_users,
+            "user_daily_summary": {
                 str(uid): list(days.values())
                 for uid, days in user_daily.items()
             },
@@ -391,8 +469,7 @@ class AdminAttendanceView(APIView):
                 str(uid): fmt(secs)
                 for uid, secs in total_seconds_per_user.items()
             },
-        })
-# ============================================================
+        })# ============================================================
 # ENQUIRIES
 # ============================================================
 class EnquiryListCreateView(APIView):
@@ -891,7 +968,7 @@ class LeaveBalanceView(APIView):
         year      = int(request.GET.get('year', localdate().year))
         cur_month = localdate().month
  
-        LEAVE_TYPES = ['OH', 'CL', 'SL', 'EL', 'MH', 'WEEKOFF']
+        LEAVE_TYPES = ['OH', 'CL',  'MH', 'WEEKOFF']
         result = []
 
         users_qs = User.objects.filter(is_active=True).order_by('username')
@@ -2166,11 +2243,28 @@ class AdminAttendanceExcelView(APIView):
                 secs = att.get('seconds', 0)
                 hrs = fmt_sec(secs)
 
-                if att.get('start'):
+                att_status = get_attendance_status(
+                    has_start=bool(att.get('start')),
+                    has_end=bool(att.get('end')),
+                    seconds=secs,
+                )
+
+                if att.get('start') and att_status == 'present':
                     status_val = 'Present'
                     rfill = fill_pres
                     lv_label = ''
                     present_cnt += 1
+                    total_secs += secs
+                elif att.get('start') and att_status == 'half_day':
+                    status_val = 'Half Day'
+                    rfill = fill_leave
+                    lv_label = ''
+                    total_secs += secs
+                elif att.get('start'):
+                    status_val = 'Absent'
+                    rfill = fill_abs
+                    lv_label = ''
+                    absent_cnt += 1
                     total_secs += secs
                 elif lv:
                     status_val = f"Leave ({lv['status'].capitalize()})"
@@ -2238,3 +2332,7 @@ class AdminAttendanceExcelView(APIView):
             import traceback
             traceback.print_exc()
             return Response({"error": str(e)}, status=500)
+
+# ============================================================
+# ATTENDANCE STATUS HELPER
+# ============================================================

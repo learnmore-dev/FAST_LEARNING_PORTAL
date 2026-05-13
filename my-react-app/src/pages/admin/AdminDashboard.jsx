@@ -151,8 +151,8 @@ const AdminDashboard = () => {
           let status = '';
           if (day.is_leave) {
             status = 'leave';
-          } else if (inTime !== '—' && inTime !== null) {
-            status = 'present';
+          } else if (day.status) {
+            status = day.status;
           } else {
             const dateObj = new Date(day.date + 'T00:00:00');
             const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -188,6 +188,7 @@ const AdminDashboard = () => {
               start:     day.start     || '—',
               end:       day.end       || '—',
               hours:     day.hours     || '—',
+              status:    day.status    || '',
               isLeave:   day.is_leave  || false,
               leaveType: day.leave_type || '',
             });
@@ -491,6 +492,8 @@ const AdminDashboard = () => {
                         let leaveTypeText = '-';
                         if (row.status === 'present') {
                           badgeEl = <Badge bg="success">Present</Badge>;
+                        } else if (row.status === 'half_day') {
+                          badgeEl = <Badge bg="warning" text="dark">Half Day</Badge>;
                         } else if (row.status === 'leave' && row.isLeave) {
                           const lbl = LEAVE_LABELS[row.leaveType] || row.leaveType || 'Leave';
                           leaveTypeText = lbl;
@@ -561,8 +564,10 @@ const AdminDashboard = () => {
                       let badgeEl;
                       if (row.isLeave) {
                         badgeEl = <Badge bg="warning" text="dark">{LEAVE_LABELS[row.leaveType] || row.leaveType || 'Leave'}</Badge>;
-                      } else if (row.start && row.start !== '—') {
+                      } else if (row.status === 'present') {
                         badgeEl = <Badge bg="success">Present</Badge>;
+                      } else if (row.status === 'half_day') {
+                        badgeEl = <Badge bg="warning" text="dark">Half Day</Badge>;
                       } else {
                         const dateObj = new Date(row.date + 'T00:00:00');
                         const today   = new Date(); today.setHours(0, 0, 0, 0);
