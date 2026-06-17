@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   FaTachometerAlt, FaUsers, FaUserCircle, FaChalkboardTeacher,
-  FaPhone, FaListAlt, FaGraduationCap, FaSignOutAlt, FaChevronRight
+  FaPhone, FaListAlt, FaGraduationCap, FaSignOutAlt, FaChevronRight, FaChartBar , FaFileInvoiceDollar
 } from 'react-icons/fa';
 import Navbar from '../../components/Navbar';
 import { useAuth } from '../../context/AuthContext';
@@ -25,6 +25,8 @@ const AdminLayout = () => {
     { to: '/admin/enquiries', icon: <FaListAlt />,       label: 'Enquiries' },
     { to: '/admin/trainers',  icon: <FaChalkboardTeacher />, label: 'Trainers' },
     { to: '/admin/call-logs', icon: <FaPhone />,         label: 'Call Logs' },
+    { to: '/admin/enrollments', icon: <FaChartBar />, label: 'Enrollments' },
+    { to: '/admin/invoices', icon: <FaFileInvoiceDollar />, label: 'Invoices' },
   ];
 
   const isActive = (path) => {

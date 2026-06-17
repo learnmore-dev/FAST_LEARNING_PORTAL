@@ -198,3 +198,8 @@ DEFAULT_FROM_EMAIL = 'Learnmore Technologies <altafmansoori04@gmail.com>'
 
 MYOPERATOR_WHATSAPP_API_KEY = 'B5DVTNfZGlvmPyEC63UcqFTbUlx7Kfd2I6o7a6chfa'
 MYOPERATOR_COMPANY_ID = '69bdaed1f68b538'
+
+
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"

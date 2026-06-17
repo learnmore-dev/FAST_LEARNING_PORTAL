@@ -26,6 +26,10 @@ import StudentList from './pages/StudentList';
 import StudentEdit from './pages/StudentEdit';
 import TrainerList from './pages/TrainerList';
 import TrainerDetail from './pages/TrainerDetail';
+import EnrollmentStats from './pages/admin/EnrollmentStats';
+import InvoiceList from './pages/admin/InvoiceList';
+
+
 
 function App() {
   return (
@@ -168,6 +172,9 @@ function App() {
               <Route path="enquiries" element={<EnquiryList />} />
               <Route path="trainers" element={<TrainerList />} />
               <Route path="call-logs" element={<CallLog />} />
+              <Route path="enrollments" element={<EnrollmentStats />} />
+              <Route path="invoices" element={<InvoiceList />} />
+
             </Route>
           </Route>
         </Routes>

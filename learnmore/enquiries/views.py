@@ -9,6 +9,9 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
 import requests as http_requests
 import os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import A4
+from reportlab.lib import colors
 import datetime as dt_mod
 from django.http import HttpResponse
 from reportlab.lib.pagesizes import A4
@@ -162,15 +165,34 @@ def get_attendance_status(has_start, has_end, seconds):
 
 # ============================================================
 # ATTENDANCE
-# ============================================================
 class AttendanceView(APIView):
     """Every user — sirf apna attendance dekhega aur mark karega"""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        # ✅ AUTO-LOGOUT CHECK — Page open hote hi chalega
+        ist = pytz.timezone('Asia/Kolkata')
+
+        last_log = Attendance.objects.filter(user=request.user).order_by("-created_at").first()
+
+        if last_log and last_log.action == "IN":
+            last_local = localtime(last_log.created_at)
+            today_check = localdate()
+
+            if last_local.date() < today_check:
+                eod_naive = last_local.replace(
+                    hour=23, minute=59, second=59, microsecond=0, tzinfo=None
+                )
+                eod_aware = ist.localize(eod_naive)
+
+                auto_out = Attendance(user=request.user, action="OUT")
+                auto_out.created_at = eod_aware
+                auto_out.save()
+
         today = localdate()
         current_local_time = localtime()
 
+        # ✅ Auto-logout ke BAAD fresh query
         today_qs = Attendance.objects.filter(
             user=request.user, created_at__date=today
         ).order_by("created_at")
@@ -188,60 +210,64 @@ class AttendanceView(APIView):
 
         daily_data = {}
         total_month_seconds = 0
-        last_in_time = None
+        in_time_per_day = {}
 
         for log in monthly_qs:
             local_created = localtime(log.created_at)
             date_key = str(local_created.date())
+
             if date_key not in daily_data:
                 daily_data[date_key] = {
-                    "date":         date_key,
-                    "start":        None,
-                    "end":          None,
+                    "date":          date_key,
+                    "start":         None,
+                    "end":           None,
                     "hours_seconds": 0,
                 }
+
             if log.action == "IN":
-                last_in_time = local_created
                 if not daily_data[date_key]["start"]:
                     daily_data[date_key]["start"] = local_created.strftime("%I:%M %p")
-            elif log.action == "OUT" and last_in_time:
-                daily_data[date_key]["end"] = local_created.strftime("%I:%M %p")
-                worked = (local_created - last_in_time).total_seconds()
-                daily_data[date_key]["hours_seconds"] += worked
-                total_month_seconds += worked
-                last_in_time = None
+                in_time_per_day[date_key] = local_created
 
-        # ✅ Build monthly_summary with status
+            elif log.action == "OUT":
+                in_dt = in_time_per_day.get(date_key)
+                if in_dt:
+                    daily_data[date_key]["end"] = local_created.strftime("%I:%M %p")
+                    worked = (local_created - in_dt).total_seconds()
+                    if worked > 0:
+                        daily_data[date_key]["hours_seconds"] += worked
+                        total_month_seconds += worked
+                    in_time_per_day[date_key] = None
+
         monthly_summary = []
         for d in daily_data.values():
-            d["hours"]  = fmt(d["hours_seconds"])
+            d["hours"] = fmt(d["hours_seconds"])
             d["status"] = get_attendance_status(
-                has_start = bool(d["start"]),
-                has_end   = bool(d["end"]),
-                seconds   = d["hours_seconds"],
+                has_start=bool(d["start"]),
+                has_end=bool(d["end"]),
+                seconds=d["hours_seconds"],
             )
             monthly_summary.append(d)
 
-        # Today's working seconds
         today_working_seconds = 0
-        last_in_today = None
+        today_in_time = None
         for log in today_qs:
             local_created = localtime(log.created_at)
             if log.action == "IN":
-                last_in_today = local_created
-            elif log.action == "OUT" and last_in_today:
-                today_working_seconds += (local_created - last_in_today).total_seconds()
-                last_in_today = None
+                today_in_time = local_created
+            elif log.action == "OUT" and today_in_time:
+                worked = (local_created - today_in_time).total_seconds()
+                if worked > 0:
+                    today_working_seconds += worked
+                today_in_time = None
 
-        # ✅ Today's live status (useful for frontend badge)
         today_entry = daily_data.get(str(today), {})
         today_status = get_attendance_status(
-            has_start = bool(today_entry.get("start")),
-            has_end   = bool(today_entry.get("end")),
-            seconds   = today_entry.get("hours_seconds", 0),
+            has_start=bool(today_entry.get("start")),
+            has_end=bool(today_entry.get("end")),
+            seconds=today_entry.get("hours_seconds", 0),
         )
 
-        # Leave map for current month
         first_day = today.replace(day=1)
         if today.month == 12:
             last_day = today.replace(year=today.year + 1, month=1, day=1) - dt_mod.timedelta(days=1)
@@ -266,7 +292,6 @@ class AttendanceView(APIView):
                     }
                 curr += dt_mod.timedelta(days=1)
 
-        # Optional Holiday count
         oh_used = Leave.objects.filter(
             user=request.user,
             leave_type='OH',
@@ -278,7 +303,7 @@ class AttendanceView(APIView):
             "today":               AttendanceSerializer(today_qs, many=True).data,
             "monthly_summary":     monthly_summary,
             "today_working_hours": fmt(today_working_seconds) if today_working_seconds else None,
-            "today_status":        today_status,   # ✅ new field
+            "today_status":        today_status,
             "total_month_hours":   fmt(total_month_seconds),
             "leave_map":           leave_map,
             "oh_used_this_year":   oh_used,
@@ -292,15 +317,43 @@ class AttendanceView(APIView):
                 {"error": "action must be IN or OUT"},
                 status=status.HTTP_400_BAD_REQUEST
             )
+
         last_log = Attendance.objects.filter(user=request.user).order_by("-created_at").first()
-        if last_log and last_log.action == action:
-            return Response(
-                {"error": f"Already marked {action}. Pehle {('OUT' if action == 'IN' else 'IN')} karo."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        attendance = Attendance.objects.create(user=request.user, action=action)
-        return Response(AttendanceSerializer(attendance).data, status=status.HTTP_201_CREATED)# ADMIN ATTENDANCE — Sabhi users ka, filters ke saath
-# ============================================================
+
+        if action == "IN":
+            if last_log and last_log.action == "IN":
+                last_local = localtime(last_log.created_at)
+                today_local = localtime()
+
+                if last_local.date() < today_local.date():
+                    ist = pytz.timezone('Asia/Kolkata')
+                    eod_naive = last_local.replace(
+                        hour=23, minute=59, second=59, microsecond=0, tzinfo=None
+                    )
+                    eod_aware = ist.localize(eod_naive)
+
+                    auto_out = Attendance(user=request.user, action="OUT")
+                    auto_out.created_at = eod_aware
+                    auto_out.save()
+
+                else:
+                    return Response(
+                        {"error": "Aaj pehle se IN mark hai. Pehle OUT karo."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+        elif action == "OUT":
+            if not last_log or last_log.action != "IN":
+                return Response(
+                    {"error": "Pehle IN karo, phir OUT karo."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        attendance = Attendance(user=request.user, action=action)
+        attendance.save()
+        return Response(AttendanceSerializer(attendance).data, status=status.HTTP_201_CREATED)
+
+
 class AdminAttendanceView(APIView):
     """Sirf Admin — kisi bhi user ka attendance filter karke dekh sakta hai"""
     permission_classes = [IsAuthenticated, IsAdminUser]
@@ -476,7 +529,7 @@ class EnquiryListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        is_admin = request.user.is_superuser or request.user.is_staff
+        is_admin = request.user.is_superuser 
         qs = Enquiry.objects.all().order_by("-created_at") if is_admin \
             else Enquiry.objects.filter(counsellor=request.user).order_by("-created_at")
 
@@ -542,7 +595,7 @@ class EnquiryDetailView(APIView):
             enquiry = Enquiry.objects.get(pk=pk)
         except Enquiry.DoesNotExist:
             return None, Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        is_admin = request.user.is_superuser or request.user.is_staff
+        is_admin = request.user.is_superuser 
         if not is_admin and enquiry.counsellor != request.user:
             return None, Response({"error": "Permission denied"}, status=status.HTTP_403_FORBIDDEN)
         return enquiry, None
@@ -613,12 +666,18 @@ class CallLogListCreateView(APIView):
 # ============================================================
 # STUDENTS
 # ============================================================
+# ============================================================
+# enquiries/views.py mein StudentListCreateView ko
+# is complete class se REPLACE karo
+# ============================================================
+
 class StudentListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         qs = Student.objects.all().order_by("-created_at")
 
+        # --- existing filters ---
         mobile = request.GET.get("mobile")
         if mobile:
             qs = qs.filter(mobile__icontains=mobile)
@@ -631,34 +690,55 @@ class StudentListCreateView(APIView):
                 Q(student_id__icontains=search)
             )
 
-        page = int(request.GET.get("page", 1))
+        # --- NEW: joining month/year filter (InvoiceList ke liye) ---
+        joining_year = request.GET.get("joining_year")
+        joining_month = request.GET.get("joining_month")
+        if joining_year:
+            qs = qs.filter(joining_date__year=int(joining_year))
+        if joining_month:
+            qs = qs.filter(joining_date__month=int(joining_month))
+
+        # --- course / branch / training_mode filter ---
+        course = request.GET.get("course")
+        if course:
+            qs = qs.filter(course__icontains=course)
+
+        branch = request.GET.get("branch")
+        if branch:
+            qs = qs.filter(branch=branch)
+
+        training_mode = request.GET.get("training_mode")
+        if training_mode:
+            qs = qs.filter(training_mode=training_mode)
+
+        page      = int(request.GET.get("page", 1))
         page_size = int(request.GET.get("page_size", 10))
 
         total = qs.count()
         start = (page - 1) * page_size
-        end = start + page_size
+        end   = start + page_size
 
         return Response({
-            "results": StudentSerializer(qs[start:end], many=True).data,
-            "total": total,
-            "page": page,
-            "page_size": page_size,
+            "results":     StudentSerializer(qs[start:end], many=True).data,
+            "total":       total,
+            "page":        page,
+            "page_size":   page_size,
             "total_pages": (total + page_size - 1) // page_size,
         })
 
     def post(self, request):
-        print("🔥 STUDENT POST HIT")  # ✅ DEBUG
+        print("🔥 STUDENT POST HIT")
 
         serializer = StudentSerializer(data=request.data)
 
         if not serializer.is_valid():
-            print("❌ ERROR 👉", serializer.errors)  # ✅ DEBUG
+            print("❌ ERROR 👉", serializer.errors)
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        # ✅ Create Student
+        # Create Student
         student = serializer.save()
 
-        # ✅ Paid Fee
+        # Paid Fee
         paid_fee = Decimal(str(request.data.get("paid_fee_input", 0) or 0))
 
         if paid_fee > 0:
@@ -668,9 +748,9 @@ class StudentListCreateView(APIView):
                 payment_mode=request.data.get("payment_mode", "Cash")
             )
 
-        # ✅ Installments
-        payment_plan = request.data.get("payment_plan", "full")
-        installments_data = request.data.get("installments_input", [])
+        # Installments
+        payment_plan       = request.data.get("payment_plan", "full")
+        installments_data  = request.data.get("installments_input", [])
 
         # First installment (already paid)
         if payment_plan != "full" and paid_fee > 0:
@@ -696,7 +776,7 @@ class StudentListCreateView(APIView):
             except Exception as e:
                 print("❌ Installment Error 👉", e)
 
-        # ✅ Trainer assign
+        # Trainer assign
         trainer_id = request.data.get("trainer")
         if trainer_id:
             try:
@@ -2336,3 +2416,754 @@ class AdminAttendanceExcelView(APIView):
 # ============================================================
 # ATTENDANCE STATUS HELPER
 # ============================================================
+from rest_framework.views import APIView
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework import status
+from django.http import HttpResponse
+from django.utils import timezone
+from enquiries.models import Student
+import io
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import A4
+from reportlab.lib import colors
+from reportlab.lib.units import mm
+import traceback as tb
+from reportlab.lib.utils import ImageReader
+import os
+from django.conf import settings
+
+class TaxInvoiceView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, pk):
+        try:
+            student = Student.objects.get(pk=pk)
+        except Student.DoesNotExist:
+            return Response({"error": "Student not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            buffer = io.BytesIO()
+            p = canvas.Canvas(buffer, pagesize=A4)
+            width, height = A4
+
+            def amount_words(n):
+                ones = ["","One","Two","Three","Four","Five","Six","Seven",
+                        "Eight","Nine","Ten","Eleven","Twelve","Thirteen",
+                        "Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"]
+                tens = ["","","Twenty","Thirty","Forty","Fifty",
+                        "Sixty","Seventy","Eighty","Ninety"]
+                try:
+                    n = int(float(n))
+                except:
+                    return "Zero"
+                
+                if n == 0: 
+                    return "Zero"
+                if n < 20: 
+                    return ones[n]
+                if n < 100: 
+                    return tens[n//10] + (" " + ones[n%10] if n%10 else "")
+                if n < 1000: 
+                    return ones[n//100] + " Hundred" + (" " + amount_words(n%100) if n%100 else "")
+                if n < 100000: 
+                    return amount_words(n//1000) + " Thousand" + (" " + amount_words(n%1000) if n%1000 else "")
+                return amount_words(n//100000) + " Lakh" + (" " + amount_words(n%100000) if n%100000 else "")
+
+            def hline(y, x1=30, x2=None, lw=0.5, color="#000000"):
+                _x2 = x2 if x2 is not None else width - 30
+                p.setStrokeColor(colors.HexColor(color))
+                p.setLineWidth(lw)
+                p.line(x1, y, _x2, y)
+
+            # Handle zero or None total_fee
+            total_invoice = float(student.total_fee) if student.total_fee else 0.0
+            
+            if total_invoice <= 0:
+                return Response({"error": "Invalid invoice amount"}, status=status.HTTP_400_BAD_REQUEST)
+            
+            taxable = round(total_invoice / 1.18, 2)
+            cgst = round(taxable * 0.09, 2)
+            sgst = round(taxable * 0.09, 2)
+            round_off = round(total_invoice - (taxable + cgst + sgst), 2)
+
+            # Safe payment mode retrieval
+            last_payment = None
+            if hasattr(student, 'payments'):
+                last_payment = student.payments.order_by("-created_at").first()
+            pay_mode = last_payment.payment_mode if last_payment else "Cash"
+            
+            # Proper date handling
+            if student.joining_date:
+                invoice_date = student.joining_date.strftime("%d-%m-%Y")
+            else:
+                invoice_date = timezone.localdate().strftime("%d-%m-%Y")
+            
+            # Proper invoice number handling
+            invoice_no = f"INV-{student.id:06d}"
+            student_id_display = getattr(student, 'student_id', f"STU-{student.id:06d}")
+
+            # Draw outer border
+            p.setStrokeColor(colors.black)
+            p.setLineWidth(1)
+            p.rect(30, 30, width - 60, height - 60, fill=0, stroke=1)
+
+            y = height - 30
+
+            # ── Header Section ──────────────────────────────────────────
+            # Logo in top-left corner
+            logo_path = None
+            search_paths = [
+                os.path.join(settings.BASE_DIR, "learnmore", "media", "logo.jpeg"),
+                os.path.join(settings.BASE_DIR, "learnmore", "media", "logo.jpg"),
+                os.path.join(settings.BASE_DIR, "learnmore", "media", "logo.png"),
+                os.path.join(settings.BASE_DIR, "media", "logo.jpeg"),
+                os.path.join(settings.BASE_DIR, "media", "logo.jpg"),
+                os.path.join(settings.BASE_DIR, "media", "logo.png"),
+            ]
+            for path in search_paths:
+                if os.path.exists(path):
+                    logo_path = path
+                    break
+
+            if logo_path:
+                try:
+                    p.drawImage(
+                        logo_path,
+                        34,
+                        y - 32,
+                        width=70,
+                        height=28,
+                        preserveAspectRatio=True,
+                    )
+                except Exception as logo_error:
+                    print(f"Error drawing logo: {logo_error}")
+                    # Fallback text if logo fails
+                    p.setFont("Helvetica-Bold", 8)
+                    p.setFillColor(colors.black)
+                    p.drawString(38, y - 12, "Learnmore")
+                    p.setFont("Helvetica", 7)
+                    p.drawString(38, y - 22, "Technologies")
+            else:
+                # Fallback text if no logo found
+                p.setFont("Helvetica-Bold", 8)
+                p.setFillColor(colors.black)
+                p.drawString(38, y - 12, "Learnmore")
+                p.setFont("Helvetica", 7)
+                p.drawString(38, y - 22, "Technologies")
+
+            p.setFont("Helvetica-Bold", 13)
+            p.setFillColor(colors.black)
+            p.drawCentredString(width / 2, y - 16, "TAX INVOICE")
+            y -= 34
+            hline(y)
+
+            # ── Company Details Section ─────────────────────────────────
+            p.setFillColor(colors.HexColor("#1a2e4a"))
+            p.rect(30, y - 22, width - 60, 22, fill=1, stroke=0)
+            p.setFillColor(colors.white)
+            p.setFont("Helvetica-Bold", 11)
+            p.drawString(36, y - 15, "Edulearnteh Technologies Private Limited")
+            p.setFont("Helvetica-Bold", 9)
+            p.drawString(width - 230, y - 9, "GSTIN")
+            p.setFont("Helvetica", 9)
+            p.drawString(width - 195, y - 9, "29AAHCE2906M1ZB")
+            p.setFont("Helvetica-Bold", 8)
+            p.drawString(width - 230, y - 18, "Invoice No.")
+            p.setFont("Helvetica", 8)
+            p.drawString(width - 170, y - 18, invoice_no)
+            y -= 22
+
+            # ── Address Section ─────────────────────────────────────────
+            p.setFillColor(colors.black)
+            p.setFont("Helvetica", 8)
+            p.drawString(36, y - 10, "No 5/3, 3rd Floor, Kundalahalli Gate, Varthur Rd,")
+            p.setFont("Helvetica-Bold", 8)
+            p.drawString(width - 200, y - 10, "Invoice Date:")
+            p.setFont("Helvetica", 8)
+            p.drawString(width - 135, y - 10, invoice_date)
+            y -= 13
+
+            p.drawString(36, y - 10, "Next to AXIS Bank, Bengaluru, Karnataka 560066")
+            y -= 13
+            p.drawString(36, y - 10, "Contact No: 09514203013")
+            y -= 18
+            hline(y)
+
+            # ── Customer Details Section ────────────────────────────────
+            y -= 4
+            p.setFont("Helvetica-Bold", 8)
+            p.drawString(36, y - 10, "Customer Details")
+            y -= 14
+
+            customer_name    = getattr(student, 'name', None) or "—"
+            customer_email   = getattr(student, 'email', None) or "—"
+            customer_address = getattr(student, 'address', None) or "Bangalore"
+            customer_mobile  = getattr(student, 'mobile', None) or "—"
+
+            p.setFont("Helvetica-Bold", 8)
+            p.drawString(36, y - 10, "Name:")
+            p.setFont("Helvetica", 8)
+            p.drawString(110, y - 10, str(customer_name))
+            y -= 13
+
+            p.setFont("Helvetica-Bold", 8)
+            p.drawString(36, y - 10, "EMAIL ID:")
+            p.setFont("Helvetica", 8)
+            p.drawString(110, y - 10, str(customer_email))
+            y -= 13
+
+            p.setFont("Helvetica-Bold", 8)
+            p.drawString(36, y - 10, "Address:")
+            p.setFont("Helvetica", 8)
+            p.drawString(110, y - 10, str(customer_address))
+            y -= 13
+
+            p.setFont("Helvetica-Bold", 8)
+            p.drawString(36, y - 10, "Mobile No:")
+            p.setFont("Helvetica", 8)
+            p.drawString(100, y - 10, str(customer_mobile))
+            
+            p.setFont("Helvetica-Bold", 8)
+            p.drawString(300, y - 10, "Mode of Payment:")
+            p.setFont("Helvetica", 8)
+            p.drawString(400, y - 10, str(pay_mode))
+            y -= 16
+            hline(y)
+
+            # ── Table Header ────────────────────────────────────────────
+            COL_X = [30, 55, 340, 410, 450, 510]
+            COL_W = [25, 285, 70, 40, 60, 55]
+            CTR = [COL_X[i] + COL_W[i]/2 for i in range(5)] + [COL_X[5] + (width - 30 - COL_X[5])/2]
+
+            HDR_H = 26
+            p.setFillColor(colors.HexColor("#1a2e4a"))
+            p.rect(30, y - HDR_H, width - 60, HDR_H, fill=1, stroke=0)
+            p.setStrokeColor(colors.white)
+            p.setLineWidth(0.4)
+            for cx in COL_X[1:]:
+                p.line(cx, y, cx, y - HDR_H)
+
+            p.setFillColor(colors.white)
+            p.setFont("Helvetica-Bold", 7.5)
+            for i, (line1, line2) in enumerate([
+                ("S", "No."), 
+                ("DESCRIPTION OF COURSE", ""), 
+                ("HSN Code", ""),
+                ("Qty", ""), 
+                ("Rate", "(Rs)"), 
+                ("Taxable Amount", "(Rs)"),
+            ]):
+                if line2:
+                    p.drawCentredString(CTR[i], y - 10, line1)
+                    p.drawCentredString(CTR[i], y - 19, line2)
+                else:
+                    p.drawCentredString(CTR[i], y - 15, line1)
+
+            y -= HDR_H
+
+            # ── Table Row ───────────────────────────────────────────────
+            ROW_H = 22
+            p.setFillColor(colors.black)
+            p.setFont("Helvetica", 8)
+            p.setStrokeColor(colors.black)
+            p.setLineWidth(0.3)
+            for cx in COL_X[1:]:
+                p.line(cx, y, cx, y - ROW_H)
+
+            p.drawCentredString(CTR[0], y - 14, "1")
+            course_name = getattr(student, 'course', None) or "Course"
+            if len(str(course_name)) > 55:
+                course_name = str(course_name)[:52] + "..."
+            p.drawString(COL_X[1] + 4, y - 14, str(course_name))
+            p.drawCentredString(CTR[2], y - 14, "999999")
+            p.drawCentredString(CTR[3], y - 14, "1")
+            p.drawCentredString(CTR[4], y - 14, f"{taxable:,.2f}")
+            p.drawCentredString(CTR[5], y - 14, f"{taxable:,.2f}")
+            y -= ROW_H
+
+            # Fill remaining blank rows
+            for _ in range(16):
+                p.setStrokeColor(colors.black)
+                p.setLineWidth(0.3)
+                for cx in COL_X[1:]:
+                    p.line(cx, y, cx, y - ROW_H)
+                y -= ROW_H
+
+            hline(y)
+
+            # ── Tax Summary Section ─────────────────────────────────────
+            tax_items = [
+                ("Total Taxable Value", f"{taxable:,.2f}", True, "#1a2e4a"),
+                ("Amount of IGST", "0.00%       0.00", False, None),
+                ("Amount of CGST", f"9.00%       {cgst:,.2f}", False, None),
+                ("Amount of SGST", f"9.00%       {sgst:,.2f}", False, None),
+                ("Round Off", f"{round_off:,.2f}", False, None),
+            ]
+            
+            for label, val, bold, bg in tax_items:
+                TH = 14
+                if bg:
+                    p.setFillColor(colors.HexColor(bg))
+                    p.rect(30, y - TH, width - 60, TH, fill=1, stroke=0)
+                p.setStrokeColor(colors.black)
+                p.setLineWidth(0.4)
+                p.rect(30, y - TH, width - 60, TH, fill=0, stroke=1)
+                p.setFillColor(colors.white if bg else colors.black)
+                p.setFont("Helvetica-Bold" if bold else "Helvetica", 8)
+                p.drawString(36, y - 10, label)
+                p.drawRightString(width - 36, y - 10, val)
+                y -= TH
+
+            # ── Total Section ───────────────────────────────────────────
+            p.setFillColor(colors.HexColor("#1a2e4a"))
+            p.rect(30, y - 18, width - 60, 18, fill=1, stroke=0)
+            p.setFillColor(colors.white)
+            p.setFont("Helvetica-Bold", 10)
+            p.drawString(36, y - 13, "Total Invoice Value")
+            p.drawRightString(width - 36, y - 13, f"{total_invoice:,.2f}")
+            y -= 18
+            hline(y)
+
+            # ── Terms and Conditions ────────────────────────────────────
+            y -= 8
+            p.setFillColor(colors.black)
+            p.setFont("Helvetica-Bold", 7.5)
+            p.drawString(36, y, "E. & O.E")
+            y -= 11
+            p.setFont("Helvetica-Bold", 7.5)
+            p.drawString(36, y, "Declaration :-")
+            p.setFont("Helvetica", 7.5)
+            p.drawString(108, y, "We declare that this invoice shows the actual price of the course described and that all particulars are true and correct.")
+            y -= 11
+            p.setFont("Helvetica-Bold", 7.5)
+            p.drawString(36, y, "Terms and Conditions")
+            y -= 11
+            p.setFont("Helvetica", 7.5)
+            p.drawString(42, y, "1. Total Payment Due in 30 Days")
+            y -= 10
+            p.drawString(42, y, "2. Please include the Invoice No. on your Cheque")
+            y -= 6
+            hline(y)
+
+            # ── Authorised Signatory Section ────────────────────────────
+            y -= 10
+            p.setFont("Helvetica-Bold", 8)
+            p.setFillColor(colors.black)
+            p.drawRightString(width - 36, y, "For Edulearnteh Technologies Private Limited")
+            y -= 40  # space for signature
+            p.drawRightString(width - 36, y, "Authorised Signatory")
+
+            p.save()
+            buffer.seek(0)
+            
+            response = HttpResponse(buffer, content_type="application/pdf")
+            response["Content-Disposition"] = f'attachment; filename="invoice_{student_id_display}.pdf"'
+            return response
+
+        except Exception as e:
+            tb.print_exc()
+            return Response({
+                "error": str(e), 
+                "detail": tb.format_exc()
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+class EnrollmentStatsView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        from django.db.models.functions import TruncMonth
+        from django.db.models import Count
+
+        year         = int(request.GET.get("year", localdate().year))
+        course_filter = request.GET.get("course", "")
+        branch_filter = request.GET.get("branch", "")
+        mode_filter   = request.GET.get("training_mode", "")
+        month_filter  = request.GET.get("month", "")  # ← NEW
+
+        qs = Student.objects.filter(joining_date__year=year)
+        if course_filter: qs = qs.filter(course__icontains=course_filter)
+        if branch_filter: qs = qs.filter(branch=branch_filter)
+        if mode_filter:   qs = qs.filter(training_mode=mode_filter)
+        if month_filter:  qs = qs.filter(joining_date__month=int(month_filter))  # ← NEW
+
+        monthly = (
+            qs.annotate(month=TruncMonth("joining_date"))
+            .values("month")
+            .annotate(count=Count("id"))
+            .order_by("month")
+        )
+
+        months_map = {i: 0 for i in range(1, 13)}
+        for row in monthly:
+            if row["month"]:
+                months_map[row["month"].month] = row["count"]
+
+        MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun",
+                       "Jul","Aug","Sep","Oct","Nov","Dec"]
+
+        result = [
+            {"month": MONTH_NAMES[i-1], "month_num": i, "count": months_map[i]}
+            for i in range(1, 13)
+        ]
+
+        courses  = list(Student.objects.exclude(course="").values_list("course", flat=True).distinct())
+        branches = list(Student.objects.exclude(branch="").values_list("branch", flat=True).distinct())
+        modes    = list(Student.objects.exclude(training_mode="").values_list("training_mode", flat=True).distinct())
+
+        return Response({
+            "year":           year,
+            "monthly":        result,
+            "total":          sum(months_map.values()),
+            "courses":        courses,
+            "branches":       branches,
+            "training_modes": modes,
+        })
+# ============================================================
+# BULK INVOICE ZIP DOWNLOAD VIEW
+# views.py mein paste karo (existing TaxInvoiceView ke baad)
+#
+# urls.py mein add karo:
+#   path('api/invoices/bulk-download/', BulkInvoiceDownloadView.as_view()),
+#
+# IMPORTS zaruri hain (file ke top mein check karo):
+#   import zipfile
+# ============================================================
+
+import zipfile
+
+class BulkInvoiceDownloadView(APIView):
+    """
+    POST { "student_ids": [1, 2, 3, ...] }
+    → Returns a ZIP file containing individual Tax Invoice PDFs
+    """
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def post(self, request):
+        student_ids = request.data.get("student_ids", [])
+
+        if not student_ids:
+            return Response(
+                {"error": "student_ids list required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if len(student_ids) > 200:
+            return Response(
+                {"error": "Maximum 200 invoices can be downloaded at once"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        students = Student.objects.filter(id__in=student_ids)
+
+        if not students.exists():
+            return Response(
+                {"error": "No students found for given IDs"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        zip_buffer = io.BytesIO()
+
+        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            for student in students:
+                try:
+                    pdf_buffer = _generate_tax_invoice_pdf(student)
+                    filename = f"invoice_{student.student_id or student.id}.pdf"
+                    zf.writestr(filename, pdf_buffer.getvalue())
+                except Exception as e:
+                    # Skip failed PDFs, don't crash the whole ZIP
+                    import logging
+                    logging.getLogger(__name__).error(
+                        f"PDF generation failed for student {student.id}: {e}"
+                    )
+                    continue
+
+        zip_buffer.seek(0)
+
+        today_str = localdate().strftime('%Y%m%d')
+        response = HttpResponse(zip_buffer, content_type="application/zip")
+        response["Content-Disposition"] = f'attachment; filename="invoices_{today_str}.zip"'
+        return response
+
+
+# ============================================================
+# HELPER: _generate_tax_invoice_pdf
+# TaxInvoiceView ke andar jo PDF logic hai, use extract karke
+# yahan helper function bana lo taaki dono jagah use ho sake.
+#
+# Step 1: TaxInvoiceView.get() ke andar PDF generation code ko
+#         _generate_tax_invoice_pdf(student) mein move karo.
+# Step 2: TaxInvoiceView.get() mein bas call karo:
+#         buffer = _generate_tax_invoice_pdf(student)
+# ============================================================
+
+def _generate_tax_invoice_pdf(student):
+    """
+    Returns a BytesIO buffer containing the Tax Invoice PDF for a student.
+    Ye existing TaxInvoiceView ka exact same PDF logic hai,
+    sirf response return ki jagah BytesIO buffer return karta hai.
+    """
+    from django.utils import timezone
+    from reportlab.pdfgen import canvas as rl_canvas
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib import colors
+    from django.conf import settings
+
+    buffer = io.BytesIO()
+    p = rl_canvas.Canvas(buffer, pagesize=A4)
+    width, height = A4
+
+    # ── Amount in words helper ──────────────────────────────
+    def amount_words(n):
+        ones = ["","One","Two","Three","Four","Five","Six","Seven",
+                "Eight","Nine","Ten","Eleven","Twelve","Thirteen",
+                "Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"]
+        tens = ["","","Twenty","Thirty","Forty","Fifty",
+                "Sixty","Seventy","Eighty","Ninety"]
+        try:
+            n = int(float(n))
+        except:
+            return "Zero"
+        if n == 0: return "Zero"
+        if n < 20: return ones[n]
+        if n < 100: return tens[n//10] + (" " + ones[n%10] if n%10 else "")
+        if n < 1000: return ones[n//100] + " Hundred" + (" " + amount_words(n%100) if n%100 else "")
+        if n < 100000: return amount_words(n//1000) + " Thousand" + (" " + amount_words(n%1000) if n%1000 else "")
+        return amount_words(n//100000) + " Lakh" + (" " + amount_words(n%100000) if n%100000 else "")
+
+    def hline(y, x1=30, x2=None, lw=0.5, color="#000000"):
+        _x2 = x2 if x2 is not None else width - 30
+        p.setStrokeColor(colors.HexColor(color))
+        p.setLineWidth(lw)
+        p.line(x1, y, _x2, y)
+
+    total_invoice = float(student.total_fee) if student.total_fee else 0.0
+    if total_invoice <= 0:
+        total_invoice = 0.0  # Bulk mein skip nahi karte, 0 se bana do
+
+    taxable   = round(total_invoice / 1.18, 2)
+    cgst      = round(taxable * 0.09, 2)
+    sgst      = round(taxable * 0.09, 2)
+    round_off = round(total_invoice - (taxable + cgst + sgst), 2)
+
+    last_payment = student.payments.order_by("-created_at").first() if hasattr(student, 'payments') else None
+    pay_mode     = last_payment.payment_mode if last_payment else "Cash"
+
+    invoice_date  = student.joining_date.strftime("%d-%m-%Y") if student.joining_date else localdate().strftime("%d-%m-%Y")
+    invoice_no    = f"INV-{student.id:06d}"
+    student_id_display = getattr(student, 'student_id', f"STU-{student.id:06d}")
+
+    # Outer border
+    p.setStrokeColor(colors.black)
+    p.setLineWidth(1)
+    p.rect(30, 30, width - 60, height - 60, fill=0, stroke=1)
+
+    y = height - 30
+
+    # Logo
+    logo_path = None
+    search_paths = [
+        os.path.join(settings.BASE_DIR, "learnmore", "media", "logo.jpeg"),
+        os.path.join(settings.BASE_DIR, "learnmore", "media", "logo.jpg"),
+        os.path.join(settings.BASE_DIR, "learnmore", "media", "logo.png"),
+        os.path.join(settings.BASE_DIR, "media", "logo.jpeg"),
+        os.path.join(settings.BASE_DIR, "media", "logo.jpg"),
+        os.path.join(settings.BASE_DIR, "media", "logo.png"),
+    ]
+    for path in search_paths:
+        if os.path.exists(path):
+            logo_path = path
+            break
+
+    if logo_path:
+        try:
+            p.drawImage(logo_path, 34, y - 32, width=70, height=28, preserveAspectRatio=True)
+        except:
+            p.setFont("Helvetica-Bold", 8)
+            p.setFillColor(colors.black)
+            p.drawString(38, y - 12, "Learnmore")
+    else:
+        p.setFont("Helvetica-Bold", 8)
+        p.setFillColor(colors.black)
+        p.drawString(38, y - 12, "Learnmore")
+        p.setFont("Helvetica", 7)
+        p.drawString(38, y - 22, "Technologies")
+
+    p.setFont("Helvetica-Bold", 13)
+    p.setFillColor(colors.black)
+    p.drawCentredString(width / 2, y - 16, "TAX INVOICE")
+    y -= 34
+    hline(y)
+
+    # Company details
+    p.setFillColor(colors.HexColor("#1a2e4a"))
+    p.rect(30, y - 22, width - 60, 22, fill=1, stroke=0)
+    p.setFillColor(colors.white)
+    p.setFont("Helvetica-Bold", 11)
+    p.drawString(36, y - 15, "Edulearnteh Technologies Private Limited")
+    p.setFont("Helvetica-Bold", 9)
+    p.drawString(width - 230, y - 9, "GSTIN")
+    p.setFont("Helvetica", 9)
+    p.drawString(width - 195, y - 9, "29AAHCE2906M1ZB")
+    p.setFont("Helvetica-Bold", 8)
+    p.drawString(width - 230, y - 18, "Invoice No.")
+    p.setFont("Helvetica", 8)
+    p.drawString(width - 170, y - 18, invoice_no)
+    y -= 22
+
+    p.setFillColor(colors.black)
+    p.setFont("Helvetica", 8)
+    p.drawString(36, y - 10, "No 5/3, 3rd Floor, Kundalahalli Gate, Varthur Rd,")
+    p.setFont("Helvetica-Bold", 8)
+    p.drawString(width - 200, y - 10, "Invoice Date:")
+    p.setFont("Helvetica", 8)
+    p.drawString(width - 135, y - 10, invoice_date)
+    y -= 13
+    p.drawString(36, y - 10, "Next to AXIS Bank, Bengaluru, Karnataka 560066")
+    y -= 13
+    p.drawString(36, y - 10, "Contact No: 09514203013")
+    y -= 18
+    hline(y)
+
+    # Customer details
+    y -= 4
+    p.setFont("Helvetica-Bold", 8)
+    p.drawString(36, y - 10, "Customer Details")
+    y -= 14
+
+    customer_name    = getattr(student, 'name', None) or "—"
+    customer_email   = getattr(student, 'email', None) or "—"
+    customer_address = getattr(student, 'address', None) or "Bangalore"
+    customer_mobile  = getattr(student, 'mobile', None) or "—"
+
+    for label, val, x2_label, x2_val in [
+        ("Name:", customer_name, None, None),
+        ("EMAIL ID:", customer_email, None, None),
+        ("Address:", customer_address, None, None),
+        ("Mobile No:", customer_mobile, "Mode of Payment:", pay_mode),
+    ]:
+        p.setFont("Helvetica-Bold", 8)
+        p.drawString(36, y - 10, label)
+        p.setFont("Helvetica", 8)
+        p.drawString(110, y - 10, str(val))
+        if x2_label:
+            p.setFont("Helvetica-Bold", 8)
+            p.drawString(300, y - 10, x2_label)
+            p.setFont("Helvetica", 8)
+            p.drawString(400, y - 10, str(x2_val))
+        y -= 13
+    y -= 3
+    hline(y)
+
+    # Table header
+    COL_X = [30, 55, 340, 410, 450, 510]
+    COL_W = [25, 285, 70, 40, 60, 55]
+    CTR   = [COL_X[i] + COL_W[i]/2 for i in range(5)] + [COL_X[5] + (width - 30 - COL_X[5])/2]
+    HDR_H = 26
+    p.setFillColor(colors.HexColor("#1a2e4a"))
+    p.rect(30, y - HDR_H, width - 60, HDR_H, fill=1, stroke=0)
+    p.setStrokeColor(colors.white)
+    p.setLineWidth(0.4)
+    for cx in COL_X[1:]:
+        p.line(cx, y, cx, y - HDR_H)
+    p.setFillColor(colors.white)
+    p.setFont("Helvetica-Bold", 7.5)
+    for i, (l1, l2) in enumerate([
+        ("S","No."), ("DESCRIPTION OF COURSE",""), ("HSN Code",""),
+        ("Qty",""), ("Rate","(Rs)"), ("Taxable Amount","(Rs)"),
+    ]):
+        if l2:
+            p.drawCentredString(CTR[i], y - 10, l1)
+            p.drawCentredString(CTR[i], y - 19, l2)
+        else:
+            p.drawCentredString(CTR[i], y - 15, l1)
+    y -= HDR_H
+
+    # Data row
+    ROW_H = 22
+    p.setFillColor(colors.black)
+    p.setFont("Helvetica", 8)
+    p.setStrokeColor(colors.black)
+    p.setLineWidth(0.3)
+    for cx in COL_X[1:]:
+        p.line(cx, y, cx, y - ROW_H)
+    p.drawCentredString(CTR[0], y - 14, "1")
+    course_name = str(getattr(student, 'course', None) or "Course")
+    if len(course_name) > 55:
+        course_name = course_name[:52] + "..."
+    p.drawString(COL_X[1] + 4, y - 14, course_name)
+    p.drawCentredString(CTR[2], y - 14, "999999")
+    p.drawCentredString(CTR[3], y - 14, "1")
+    p.drawCentredString(CTR[4], y - 14, f"{taxable:,.2f}")
+    p.drawCentredString(CTR[5], y - 14, f"{taxable:,.2f}")
+    y -= ROW_H
+
+    # Blank rows
+    for _ in range(16):
+        for cx in COL_X[1:]:
+            p.line(cx, y, cx, y - ROW_H)
+        y -= ROW_H
+    hline(y)
+
+    # Tax summary
+    for label, val, bold, bg in [
+        ("Total Taxable Value", f"{taxable:,.2f}", True, "#1a2e4a"),
+        ("Amount of IGST", "0.00%       0.00", False, None),
+        ("Amount of CGST", f"9.00%       {cgst:,.2f}", False, None),
+        ("Amount of SGST", f"9.00%       {sgst:,.2f}", False, None),
+        ("Round Off", f"{round_off:,.2f}", False, None),
+    ]:
+        TH = 14
+        if bg:
+            p.setFillColor(colors.HexColor(bg))
+            p.rect(30, y - TH, width - 60, TH, fill=1, stroke=0)
+        p.setStrokeColor(colors.black)
+        p.setLineWidth(0.4)
+        p.rect(30, y - TH, width - 60, TH, fill=0, stroke=1)
+        p.setFillColor(colors.white if bg else colors.black)
+        p.setFont("Helvetica-Bold" if bold else "Helvetica", 8)
+        p.drawString(36, y - 10, label)
+        p.drawRightString(width - 36, y - 10, val)
+        y -= TH
+
+    # Total
+    p.setFillColor(colors.HexColor("#1a2e4a"))
+    p.rect(30, y - 18, width - 60, 18, fill=1, stroke=0)
+    p.setFillColor(colors.white)
+    p.setFont("Helvetica-Bold", 10)
+    p.drawString(36, y - 13, "Total Invoice Value")
+    p.drawRightString(width - 36, y - 13, f"{total_invoice:,.2f}")
+    y -= 18
+    hline(y)
+
+    # Terms
+    y -= 8
+    p.setFillColor(colors.black)
+    p.setFont("Helvetica-Bold", 7.5)
+    p.drawString(36, y, "E. & O.E")
+    y -= 11
+    p.setFont("Helvetica-Bold", 7.5)
+    p.drawString(36, y, "Declaration :-")
+    p.setFont("Helvetica", 7.5)
+    p.drawString(108, y, "We declare that this invoice shows the actual price of the course described and that all particulars are true and correct.")
+    y -= 11
+    p.setFont("Helvetica-Bold", 7.5)
+    p.drawString(36, y, "Terms and Conditions")
+    y -= 11
+    p.setFont("Helvetica", 7.5)
+    p.drawString(42, y, "1. Total Payment Due in 30 Days")
+    y -= 10
+    p.drawString(42, y, "2. Please include the Invoice No. on your Cheque")
+    y -= 6
+    hline(y)
+
+    # Signatory
+    y -= 10
+    p.setFont("Helvetica-Bold", 8)
+    p.setFillColor(colors.black)
+    p.drawRightString(width - 36, y, "For Edulearnteh Technologies Private Limited")
+    y -= 40
+    p.drawRightString(width - 36, y, "Authorised Signatory")
+
+    p.save()
+    buffer.seek(0)
+    return buffer

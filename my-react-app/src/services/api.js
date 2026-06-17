@@ -75,6 +75,9 @@ export const updateEnquiry = (id, data) =>
 export const addEnquiryComment = (id, comment) =>
   api.post(`/enquiries/${id}/comments/`, { comment });
 
+export const downloadInvoice = (id) =>
+  api.get(`/students/${id}/invoice/`, { responseType: 'blob' });
+
 // ================= STUDENT APIS =================
 export const getStudents = (params) =>
   api.get('/students/', { params });
@@ -92,9 +95,7 @@ export const addStudentPayment = (id, data) =>
   api.post(`/students/${id}/payments/`, data);
 
 // ================= TRAINER APIS =================
-export const getTrainers = (params) =>
-  api.get('/trainers/', { params });
-
+export const getTrainers = () => api.get('/trainers/?page_size=200');
 export const createTrainer = (data) =>
   api.post('/trainers/', data);
 
