@@ -86,8 +86,8 @@ const Home = () => {
     let phone = item.mobile?.replace(/\D/g, '');
     if (phone?.length === 10) phone = '91' + phone;
     const message = type === 'followup'
-      ? `Hello ${item.name},\n\nReminder from *Learnmore Technologies* regarding your follow-up today.\n\nWarm regards,\nLearnmore Technologies Team`
-      : `Hello ${item.name},\n\nReminder from *Learnmore Technologies*.\n\n📚 Course: ${item.course}\n💰 Pending: ₹${item.pending_fee}\n\nKindly clear dues at earliest.\n\nWarm regards,\nLearnmore Technologies Team`;
+      ? `Hello ${item.name},\n\nReminder from *FAST LEARNING* regarding your follow-up today.\n\nWarm regards,\nFAST LEARNING Team`
+      : `Hello ${item.name},\n\nReminder from *FAST LEARNING*.\n\n📚 Course: ${item.course}\n💰 Pending: ₹${item.pending_fee}\n\nKindly clear dues at earliest.\n\nWarm regards,\nFAST LEARNING Team`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
   };
 

@@ -8,6 +8,7 @@ from .views import (
     AdminAttendanceExcelView,
     EnrollmentStatsView,
     BulkInvoiceDownloadView,
+    StudentPaymentUpdateView,
 
 )
 
@@ -76,4 +77,5 @@ urlpatterns = [
     path("installments/send-reminders/", SendInstallmentRemindersView.as_view(), name="send-installment-reminders"),
     path("enrollments/stats/", views.EnrollmentStatsView.as_view(), name="enrollment-stats"),
     path("invoices/bulk-download/", BulkInvoiceDownloadView.as_view(), name="bulk-invoice-download"),
+    path('payments/<int:pk>/', StudentPaymentUpdateView.as_view(), name='payment-update'),
 ]

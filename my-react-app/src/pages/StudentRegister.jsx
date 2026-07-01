@@ -7,6 +7,7 @@ import {
   FaMapMarkerAlt, FaMapPin, FaChalkboardTeacher, FaLayerGroup
 } from 'react-icons/fa';
 import { toast } from 'react-toastify';
+import CreatableSelect from 'react-select/creatable';
 import { createStudent, getTrainers } from '../services/api';
 
 const style = document.createElement('style');
@@ -269,14 +270,78 @@ style.textContent = `
 `;
 document.head.appendChild(style);
 
+// ✅ Custom react-select styling so the multi-select course field
+//    matches the rest of the sr2-* form design (rounded inputs, blue accent).
+const courseSelectStyles = {
+  control: (base, state) => ({
+    ...base,
+    minHeight: '40px',
+    borderRadius: '8px',
+    borderWidth: '1.5px',
+    borderColor: state.isFocused ? '#2563eb' : '#e2e8f0',
+    boxShadow: state.isFocused ? '0 0 0 3px rgba(37,99,235,0.1)' : 'none',
+    paddingLeft: '26px',
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '0.855rem',
+    cursor: 'text',
+    '&:hover': { borderColor: '#2563eb' },
+  }),
+  valueContainer: (base) => ({ ...base, padding: '2px 6px' }),
+  input: (base) => ({ ...base, margin: 0, color: '#0f172a' }),
+  option: (base, state) => ({
+    ...base,
+    fontSize: '0.84rem',
+    fontFamily: "'Inter', sans-serif",
+    backgroundColor: state.isSelected ? '#2563eb' : state.isFocused ? '#eff6ff' : '#fff',
+    color: state.isSelected ? '#fff' : '#0f172a',
+    cursor: 'pointer',
+  }),
+  multiValue: (base) => ({
+    ...base,
+    backgroundColor: '#eff6ff',
+    border: '1px solid #bfdbfe',
+    borderRadius: '6px',
+  }),
+  multiValueLabel: (base) => ({
+    ...base,
+    color: '#2563eb',
+    fontWeight: 600,
+    fontSize: '0.76rem',
+    fontFamily: "'Inter', sans-serif",
+  }),
+  multiValueRemove: (base) => ({
+    ...base,
+    color: '#2563eb',
+    ':hover': { backgroundColor: '#2563eb', color: '#fff' },
+  }),
+  placeholder: (base) => ({ ...base, color: '#cbd5e1', fontSize: '0.855rem' }),
+  menu: (base) => ({
+    ...base,
+    borderRadius: '8px',
+    border: '1px solid #e2e8f0',
+    boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
+    fontFamily: "'Inter', sans-serif",
+  }),
+  // Rendered via portal so the dropdown isn't clipped by .sr2-card's overflow:hidden
+  menuPortal: (base) => ({ ...base, zIndex: 9999 }),
+  menuList: (base) => ({ ...base, padding: 4 }),
+  noOptionsMessage: (base) => ({ ...base, fontSize: '0.8rem', color: '#94a3b8' }),
+  indicatorSeparator: () => ({ display: 'none' }),
+  dropdownIndicator: (base) => ({ ...base, padding: '0 8px', color: '#94a3b8' }),
+  clearIndicator: (base) => ({ ...base, padding: '0 6px', color: '#94a3b8' }),
+};
+
 const StudentRegister = () => {
   const [currentStep, setCurrentStep] = useState(1);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [trainers, setTrainers] = useState([]);
 
+  // ✅ Course is now a multi-select array (search + pick multiple + add custom)
+  const [selectedCourses, setSelectedCourses] = useState([]);
+
   const [formData, setFormData] = useState({
-    name: '', mobile: '', country_code: '+91', email: '', course: '',
+    name: '', mobile: '', country_code: '+91', email: '',
     address: '', pincode: '', branch: '', training_mode: '',
     joining_date: new Date().toISOString().split('T')[0],
     payment_mode: '', total_fee: '', paid_fee: '', remarks: '',
@@ -296,6 +361,9 @@ const StudentRegister = () => {
     'Software Testing', 'Full Stack Development', 'React JS', 'Angular',
     'Node.js', 'PHP & MySQL', 'C/C++', 'Ruby on Rails', 'Data Analytics',
   ];
+  // ✅ Options for the course CreatableSelect (search & multi-pick)
+  const COURSE_OPTIONS = courses.map(c => ({ value: c, label: c }));
+
   const branches = ['Kalyan Nagar', 'BTM Layout', 'Marathahalli', 'Hebbal', 'Electronic City', 'Koramangala'];
   const trainingModes = ['Online', 'Offline', 'Hybrid'];
   const paymentModes = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Net Banking', 'Cheque', 'Demand Draft'];
@@ -340,11 +408,12 @@ const StudentRegister = () => {
 
   const handleReset = () => {
     setFormData({
-      name: '', mobile: '', country_code: '+91', email: '', course: '',
+      name: '', mobile: '', country_code: '+91', email: '',
       address: '', pincode: '', branch: '', training_mode: '',
       joining_date: new Date().toISOString().split('T')[0],
       payment_mode: '', total_fee: '', paid_fee: '', remarks: '', trainer: '', payment_plan: 'full',
     });
+    setSelectedCourses([]);
     setInstallments([
       { installment_number: 2, amount: '', due_date: '' },
       { installment_number: 3, amount: '', due_date: '' },
@@ -373,7 +442,7 @@ const StudentRegister = () => {
     if (!formData.name.trim()) { toast.error('Please enter student name'); return false; }
     if (!formData.mobile.trim()) { toast.error('Please enter mobile number'); return false; }
     if (!/^\d{10}$/.test(formData.mobile)) { toast.error('Please enter a valid 10-digit mobile number'); return false; }
-    if (!formData.course) { toast.error('Please select a course'); return false; }
+    if (selectedCourses.length === 0) { toast.error('Please select at least one course'); return false; }
     return true;
   };
 
@@ -405,9 +474,11 @@ const StudentRegister = () => {
     setLoading(true);
     try {
       const activeInsts = getActiveInstallments();
+      // ✅ courses array → comma separated string for backend (same as Enquiry)
+      const courseString = selectedCourses.map(c => c.value).join(', ');
       const data = {
         name: formData.name, mobile: formData.mobile, email: formData.email,
-        course: formData.course, address: formData.address, pincode: formData.pincode,
+        course: courseString, address: formData.address, pincode: formData.pincode,
         branch: formData.branch, training_mode: formData.training_mode,
         joining_date: formData.joining_date, payment_mode: formData.payment_mode,
         total_fee: parseFloat(formData.total_fee) || 0,
@@ -447,7 +518,7 @@ const StudentRegister = () => {
     <div className="sr2">
       <div className="sr2-wrap">
         <div className="sr2-page-title">Student Registration</div>
-        <div className="sr2-page-sub">Learnmore Technologies — New Enrollment</div>
+      <div className="sr2-page-sub">FAST LEARNING — New Enrollment</div>
 
         <div className="sr2-card">
           {/* Header */}
@@ -537,16 +608,39 @@ const StudentRegister = () => {
                     </div>
                   </Col>
 
+                  {/* ✅ Course — Searchable Multi-Select with custom "add new" support */}
                   <Col md={6}>
                     <div className="sr2-fg">
                       <label className="sr2-label">Course <span className="sr2-req">*</span></label>
                       <div className="sr2-input-wrap">
                         <FaBook className="sr2-icon" />
-                        <select className="sr2-select" name="course" value={formData.course} onChange={handleChange} required>
-                          <option value="">Select Course</option>
-                          {courses.map(c => <option key={c} value={c}>{c}</option>)}
-                        </select>
+                        <div style={{ width: '100%' }}>
+                          <CreatableSelect
+                            isMulti
+                            options={COURSE_OPTIONS}
+                            value={selectedCourses}
+                            onChange={(val) => setSelectedCourses(val || [])}
+                            styles={courseSelectStyles}
+                            placeholder="Search or type to add a course..."
+                            noOptionsMessage={({ inputValue }) =>
+                              inputValue ? `No match — press Enter to add "${inputValue}"` : 'Start typing to search'
+                            }
+                            onCreateOption={(inputValue) => {
+                              setSelectedCourses(prev => [...prev, { value: inputValue, label: inputValue }]);
+                            }}
+                            formatCreateLabel={(inputValue) => `Add "${inputValue}"`}
+                            isClearable
+                            closeMenuOnSelect={false}
+                            menuPortalTarget={document.body}
+                            menuPosition="fixed"
+                          />
+                        </div>
                       </div>
+                      {selectedCourses.length > 0 && (
+                        <small style={{ color: '#94a3b8', fontSize: '0.71rem' }}>
+                          Selected: {selectedCourses.map(c => c.label).join(', ')}
+                        </small>
+                      )}
                     </div>
                   </Col>
 

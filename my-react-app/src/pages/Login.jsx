@@ -63,13 +63,13 @@ const Login = () => {
       <Navbar bg="white" className="shadow-sm fixed-top" expand="lg">
         <Container>
           <Navbar.Brand href="#" className="fw-bold">
-            <span style={{ color: '#dc3545', fontSize: '1.5rem' }}>Learnmore</span>
-            <span style={{ color: '#212529', fontSize: '1.5rem' }}> Technologies</span>
-            <small className="text-muted ms-2" style={{ fontSize: '0.8rem' }}>ERP System</small>
+            <span style={{ color: '#dc3545', fontSize: '1.5rem' }}>FAST</span>
+            <span style={{ color: '#212529', fontSize: '1.5rem' }}> LEARNING</span>
+            <small className="text-muted ms-2" style={{ fontSize: '0.8rem' }}>CRM System</small>
           </Navbar.Brand>
           <Navbar.Toggle aria-controls="basic-navbar-nav" />
           <Navbar.Collapse id="basic-navbar-nav" className="justify-content-end">
-            <Nav>
+            {/* {/* <Nav>
               <Button 
                 variant="outline-success" onClick={() => window.open('https://enquiry.edulearnntech.in/seo/', '_blank')}
                 
@@ -77,8 +77,8 @@ const Login = () => {
               >
                 <FaChartLine />
                 <span>SEO Check</span>
-              </Button>
-            </Nav>
+              </Button> */}
+            {/* </Nav> */} 
           </Navbar.Collapse>
         </Container>
       </Navbar>

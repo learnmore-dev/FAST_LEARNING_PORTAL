@@ -493,7 +493,7 @@ const CallLog = () => {
                             <Button
                               variant="outline-success"
                               size="sm"
-                              href={`https://wa.me/${getWhatsAppNumber(log.caller_number)}?text=Hello%2C%20Learnmore%20Technologies%20se%20bol%20rahe%20hain.%20Aapka%20call%20mila%20tha%2C%20kripya%20apni%20requirements%20batayein.`}
+                              href={`https://wa.me/${getWhatsAppNumber(log.caller_number)}?text=Hello%2C%20FAST%20LEARNING%20se%20bol%20rahe%20hain.%20Aapka%20call%20mila%20tha%2C%20kripya%20apni%20requirements%20batayein.`}
                               target="_blank"
                               rel="noopener noreferrer"
                               style={{ borderColor: '#25D366', color: '#25D366' }}

@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL ||'https://enquiry.edulearnntech.in';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 const api = axios.create({
   baseURL: API_URL,
   headers: {
@@ -193,6 +193,11 @@ export const exportAttendanceExcel = (params) =>
     responseType: 'arraybuffer', // 👈 yeh line add karo
   });
 
+  export const updateStudentPayment = (paymentId, data) =>
+  api.patch(`/payments/${paymentId}/`, data);
+
+export const deleteStudentPayment = (paymentId) =>
+  api.delete(`/payments/${paymentId}/`);
 
 
 export default api;

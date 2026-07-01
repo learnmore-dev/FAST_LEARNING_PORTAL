@@ -4,10 +4,14 @@ import { Container, Card, Form, Button, Alert, Table, Badge, Modal, Row, Col } f
 import { 
   FaSave, FaArrowLeft, FaMoneyBill, FaCreditCard, 
   FaCheckCircle, FaUser, FaPhone, FaEnvelope, FaBook,
-  FaBuilding, FaLaptop, FaCalendarAlt, FaHistory, FaChalkboardTeacher
+  FaBuilding, FaLaptop, FaCalendarAlt, FaHistory, FaChalkboardTeacher,
+  FaEdit, FaTrash
 } from 'react-icons/fa';
 import { toast } from 'react-toastify';
-import { getStudent, updateStudent, addStudentPayment, getTrainers } from '../services/api';
+import {
+  getStudent, updateStudent, addStudentPayment, getTrainers,
+  updateStudentPayment, deleteStudentPayment,
+} from '../services/api';
 
 const StudentEdit = () => {
   const { id } = useParams();
@@ -31,6 +35,14 @@ const StudentEdit = () => {
     joining_date: '',
     trainer: ''
   });
+
+  /* ── Edit / Delete payment state ── */
+  const [editingPayment, setEditingPayment]         = useState(null);
+  const [editAmount, setEditAmount]                 = useState('');
+  const [editPaymentMode, setEditPaymentMode]       = useState('Cash');
+  const [showEditPaymentModal, setShowEditPaymentModal] = useState(false);
+  const [editSaving, setEditSaving]                 = useState(false);
+  const [deletingId, setDeletingId]                 = useState(null);
 
   const branches = ['Main Campus', 'North Campus', 'South Campus', 'Kalyan Nagar', 'BTM Layout', 'Marathahalli'];
   const trainingModes = ['Online', 'Offline', 'Hybrid'];
@@ -131,6 +143,59 @@ const StudentEdit = () => {
   const payHalf = () => {
     const half = Math.round(student.pending_fee / 2 * 100) / 100;
     setPayAmount(half.toString());
+  };
+
+  /* ── Edit an existing payment (galti se galat amount fill ho gaya to) ── */
+  const openEditPayment = (payment) => {
+    setEditingPayment(payment);
+    setEditAmount(String(payment.amount));
+    setEditPaymentMode(payment.payment_mode || 'Cash');
+    setShowEditPaymentModal(true);
+  };
+
+  const handleUpdatePayment = async () => {
+    const amount = parseFloat(editAmount);
+    if (isNaN(amount) || amount <= 0) {
+      toast.error('Please enter a valid amount');
+      return;
+    }
+    setEditSaving(true);
+    try {
+      await updateStudentPayment(editingPayment.id, {
+        amount,
+        payment_mode: editPaymentMode,
+      });
+      toast.success('Payment updated successfully');
+      setShowEditPaymentModal(false);
+      setEditingPayment(null);
+      setEditAmount('');
+      loadStudent();
+    } catch (error) {
+      console.error('Failed to update payment:', error);
+      toast.error(error.response?.data?.error || 'Failed to update payment');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  /* ── Delete a wrong payment entry entirely ── */
+  const handleDeletePayment = async (payment) => {
+    const ok = window.confirm(
+      `Delete this payment of ₹${payment.amount} (${payment.payment_mode})? This cannot be undone.`
+    );
+    if (!ok) return;
+
+    setDeletingId(payment.id);
+    try {
+      await deleteStudentPayment(payment.id);
+      toast.success('Payment deleted successfully');
+      loadStudent();
+    } catch (error) {
+      console.error('Failed to delete payment:', error);
+      toast.error('Failed to delete payment');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   if (loading) {
@@ -410,6 +475,7 @@ const StudentEdit = () => {
                       <th>Amount</th>
                       <th>Payment Mode</th>
                       <th>Transaction ID</th>
+                      <th style={{ width: 110 }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -419,6 +485,27 @@ const StudentEdit = () => {
                         <td className="text-success fw-bold">₹{payment.amount}</td>
                         <td><Badge bg="info">{payment.payment_mode}</Badge></td>
                         <td><small className="text-muted">PAY{String(payment.id).padStart(6, '0')}</small></td>
+                        <td>
+                          <div className="d-flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline-primary"
+                              title="Edit payment"
+                              onClick={() => openEditPayment(payment)}
+                            >
+                              <FaEdit />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline-danger"
+                              title="Delete payment"
+                              disabled={deletingId === payment.id}
+                              onClick={() => handleDeletePayment(payment)}
+                            >
+                              <FaTrash />
+                            </Button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -429,7 +516,7 @@ const StudentEdit = () => {
         </Card.Body>
       </Card>
 
-      {/* Payment Modal */}
+      {/* Add Payment Modal */}
       <Modal show={showPaymentModal} onHide={() => setShowPaymentModal(false)} centered>
         <Modal.Header closeButton className="bg-primary text-white">
           <Modal.Title><FaMoneyBill className="me-2" /> Make Payment</Modal.Title>
@@ -470,6 +557,54 @@ const StudentEdit = () => {
           </Button>
           <Button variant="success" onClick={handlePayment}>
             Process Payment
+          </Button>
+        </Modal.Footer>
+      </Modal>
+
+      {/* Edit Payment Modal — galti se galat amount/mode fill ho gaya to yahan se theek karo */}
+      <Modal show={showEditPaymentModal} onHide={() => setShowEditPaymentModal(false)} centered>
+        <Modal.Header closeButton className="bg-warning">
+          <Modal.Title><FaEdit className="me-2" /> Edit Payment</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {editingPayment && (
+            <>
+              <p className="text-muted mb-3" style={{ fontSize: 13 }}>
+                Original entry: ₹{editingPayment.amount} · {editingPayment.payment_mode} ·{' '}
+                {new Date(editingPayment.created_at).toLocaleString()}
+              </p>
+              <Form>
+                <Form.Group className="mb-3">
+                  <Form.Label>Amount (₹) *</Form.Label>
+                  <Form.Control
+                    type="number"
+                    value={editAmount}
+                    onChange={(e) => setEditAmount(e.target.value)}
+                    min="0.01"
+                    step="0.01"
+                  />
+                </Form.Group>
+
+                <Form.Group className="mb-3">
+                  <Form.Label>Payment Mode *</Form.Label>
+                  <Form.Select value={editPaymentMode} onChange={(e) => setEditPaymentMode(e.target.value)}>
+                    <option value="Cash">Cash</option>
+                    <option value="Online">Online Transfer</option>
+                    <option value="Card">Credit/Debit Card</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="UPI">UPI</option>
+                  </Form.Select>
+                </Form.Group>
+              </Form>
+            </>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={() => setShowEditPaymentModal(false)}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={handleUpdatePayment} disabled={editSaving}>
+            {editSaving ? 'Saving...' : 'Save Changes'}
           </Button>
         </Modal.Footer>
       </Modal>

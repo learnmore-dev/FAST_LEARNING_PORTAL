@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Modal, Form, Button, Alert, Badge } from 'react-bootstrap';
 
-// ─── 2026 Holiday Calendar (from LearnMore Technologies) ─────────────────────
+// ─── 2026 Holiday Calendar (from FAST LEARNING) ─────────────────────
 
 const MANDATORY_HOLIDAYS = [
   { date: '2026-01-26', label: 'Republic Day',          day: 'Monday'   },

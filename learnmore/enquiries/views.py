@@ -838,6 +838,61 @@ class StudentPaymentCreateView(APIView):
 
 
 # ============================================================
+# STUDENT PAYMENT EDIT / DELETE
+# (Galti se galat amount/mode fill ho gaya to isse correct karo)
+# urls.py mein add karo:
+#   path('api/payments/<int:pk>/', StudentPaymentUpdateView.as_view()),
+# ============================================================
+class StudentPaymentUpdateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _get_payment(self, pk):
+        try:
+            return StudentPayment.objects.get(pk=pk), None
+        except StudentPayment.DoesNotExist:
+            return None, Response({"error": "Payment not found"}, status=status.HTTP_404_NOT_FOUND)
+
+    def patch(self, request, pk):
+        payment, err = self._get_payment(pk)
+        if err:
+            return err
+
+        amount = request.data.get("amount")
+        payment_mode = request.data.get("payment_mode")
+
+        if amount is not None:
+            try:
+                amount = Decimal(str(amount))
+            except Exception:
+                return Response({"error": "Invalid amount"}, status=status.HTTP_400_BAD_REQUEST)
+            if amount <= 0:
+                return Response({"error": "Amount must be greater than 0"}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Naya amount, purane amount ko replace karke pending fee se zyada na ho jaye — check karo
+            student = payment.student
+            other_paid = student.paid_fee - payment.amount
+            if (other_paid + amount) > student.total_fee:
+                return Response(
+                    {"error": f"Amount exceeds total fee. Max allowed: ₹{student.total_fee - other_paid}"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            payment.amount = amount
+
+        if payment_mode:
+            payment.payment_mode = payment_mode
+
+        payment.save()
+        return Response(StudentPaymentSerializer(payment).data)
+
+    def delete(self, request, pk):
+        payment, err = self._get_payment(pk)
+        if err:
+            return err
+        payment.delete()
+        return Response({"message": "Payment deleted successfully"}, status=status.HTTP_204_NO_CONTENT)
+
+
+# ============================================================
 # TRAINERS
 # ============================================================
 class TrainerListCreateView(APIView):
@@ -1247,9 +1302,9 @@ class WhatsAppSendView(APIView):
         if msg_type == "followup":
             message = (
                 f"Namaste {name}!\n\n"
-                f"Aapka Learnmore Technologies mein aaj follow-up scheduled hai.\n"
+                f"Aapka Fast Learning Technologies mein aaj follow-up scheduled hai.\n"
                 f"Kripya humse sampark karein.\n\n"
-                f"— Learnmore Technologies Team"
+                f"— Fast Learning Technologies Team"
             )
         elif msg_type == "fee_due":
             pending = extra.get("pending_fee", "")
@@ -1259,7 +1314,7 @@ class WhatsAppSendView(APIView):
                 f"Aapke {course} course ki fee reminder:\n"
                 f"Pending Amount: Rs. {pending}\n\n"
                 f"Kripya jald fee jama karein.\n\n"
-                f"— Learnmore Technologies Team"
+                f"— Fast Learning Technologies Team"
             )
         else:
             return Response({"error": "type followup ya fee_due hona chahiye"}, status=status.HTTP_400_BAD_REQUEST)
@@ -1423,11 +1478,11 @@ class FeeReceiptPDFView(APIView):
 
         p.setFillColor(colors.white)
         p.setFont("Helvetica-Bold", 20)
-        p.drawCentredString(width / 2, height - 38, "LEARNMORE TECHNOLOGIES")
+        p.drawCentredString(width / 2, height - 38, "FAST LEARNING TECHNOLOGIES")
         p.setFont("Helvetica", 10)
         p.drawCentredString(width / 2, height - 52,
-            "No. 5/3, 3rd Floor, Kundalahalli Gate, Varthur Rd, Bengaluru - 560066")
-        p.drawCentredString(width / 2, height - 64, "Mob: 90365 24555  |  www.learnmoretechnologies.in")
+            "2JRC+443, Rajendra Infotech Rd, Manayata Tech Park, Nagavara, Bengaluru, Karnataka 560045")
+        p.drawCentredString(width / 2, height - 64, "Mob: +91 9663550666  |  fastlearningtechnologies.com")
 
         # Fee Receipt Title
         p.setFillColor(colors.HexColor("#4f5d75"))
@@ -1559,7 +1614,7 @@ class FeeReceiptPDFView(APIView):
             "1. The amount paid once is non-refundable.",
             "2. The student should strictly adhere to the batch / schedule timings specified by the centre.",
             "3. Student is expected to produce this receipt at the time of collecting the course completion certificate.",
-            "4. Learnmore Technologies reserves the right to change batch timings with prior notice.",
+            "4. Fast Learning Technologies reserves the right to change batch timings with prior notice.",
         ]
         p.setFont("Helvetica", 8)
         p.setFillColor(colors.HexColor("#555555"))
@@ -1577,7 +1632,7 @@ class FeeReceiptPDFView(APIView):
         p.drawCentredString(width - 135, y - 12, "Authorised Signatory")
         p.setFont("Helvetica", 7.5)
         p.setFillColor(colors.HexColor("#777777"))
-        p.drawCentredString(width - 135, y - 24, "Learnmore Technologies Pvt. Ltd.")
+        p.drawCentredString(width - 135, y - 24, "Fast Learning Technologies Pvt. Ltd.")
 
         # Footer
         p.setFillColor(colors.HexColor("#4f5d75"))
@@ -1588,7 +1643,7 @@ class FeeReceiptPDFView(APIView):
             "This is a digitally generated receipt. Physical signature is not required.")
         p.setFont("Helvetica", 8)
         p.drawCentredString(width / 2, 11,
-            "Learnmore Technologies Pvt. Ltd.  |  www.learnmoretechnologies.in  |  Mob: 90365 24555")
+            "Fast Learning Technologies Pvt. Ltd.  |  fastlearningtechnologies.com  |  Mob: +91 9663550666")
 
         p.save()
         buffer.seek(0)
@@ -1630,7 +1685,7 @@ class CertificateGeneratorView(APIView):
         # Organisation Name
         p.setFillColor(colors.HexColor("#4f5d75"))
         p.setFont("Helvetica-Bold", 28)
-        p.drawCentredString(PAGE_W / 2, PAGE_H - 90, "LEARNMORE TECHNOLOGIES")
+        p.drawCentredString(PAGE_W / 2, PAGE_H - 90, "FAST LEARNING TECHNOLOGIES")
 
         # Certificate Title
         p.setFillColor(colors.HexColor("#c9a84c"))
@@ -1690,14 +1745,14 @@ class CertificateGeneratorView(APIView):
         p.line(80, sig_y + 18, 230, sig_y + 18)
         p.drawCentredString(155, sig_y, "Director")
         p.setFont("Helvetica", 9)
-        p.drawCentredString(155, sig_y - 14, "Learnmore Technologies")
+        p.drawCentredString(155, sig_y - 14, "Fast Learning Technologies")
 
         # Right signature
         p.setFont("Helvetica-Bold", 11)
         p.line(PAGE_W - 230, sig_y + 18, PAGE_W - 80, sig_y + 18)
         p.drawCentredString(PAGE_W - 155, sig_y, "Training Head")
         p.setFont("Helvetica", 9)
-        p.drawCentredString(PAGE_W - 155, sig_y - 14, "Learnmore Technologies")
+        p.drawCentredString(PAGE_W - 155, sig_y - 14, "Fast Learning Technologies")
 
         # Cert ID watermark
         p.setFillColor(colors.HexColor("#eeeeee"))
@@ -1926,14 +1981,14 @@ def _send_email_reminder(student, installment):
     if not student.email:
         return
 
-    subject = f"Fee Installment Due Today — {student.name} | Learnmore Technologies"
+    subject = f"Fee Installment Due Today — {student.name} | Fast Learning Technologies"
 
     message = f"""
 Dear {student.name},
 
 We hope you are doing well.
 
-This is a gentle reminder that your fee installment for the course "{student.course}" at Learnmore Technologies is due today.
+This is a gentle reminder that your fee installment for the course "{student.course}" at Fast Learning Technologies is due today.
 
 Installment Details:
 - Installment Number : {installment.installment_number}
@@ -1947,15 +2002,15 @@ If you have already completed the payment, please ignore this message.
 Thank you for your attention.
 
 Warm regards,  
-Learnmore Technologies  
-Mobile: 90365 24555  
-Website: www.learnmoretechnologies.in
+Fast Learning Technologies  
+Mobile: +91 9663550666  
+Website: fastlearningtechnologies.com
     """.strip()
 
     send_mail(
         subject=subject,
         message=message,
-        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@learnmoretechnologies.in'),
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@fastlearningtechnologies.com'),
         recipient_list=[student.email],
         fail_silently=False,
     )
@@ -1978,7 +2033,7 @@ def _send_whatsapp_reminder(student, installment):
         phone = "91" + phone_clean
     
     # ✅ CORRECT MESSAGE
-    message = f"""📢 *Learnmore Technologies* - Fee Reminder
+    message = f"""📢 *Fast Learning Technologies* - Fee Reminder
 
 Dear {student.name},
 
@@ -1990,10 +2045,10 @@ This is a reminder that your installment is due:
 
 Please make the payment at your earliest convenience.
 
-For any queries, contact us at 90365 24555
+For any queries, contact us at +91 9663550666
 
 Thank you,
-Learnmore Technologies Team"""
+Fast Learning Technologies Team"""
     
     url = "https://publicapi.myoperator.co/chat/messages"
     headers = {
@@ -2078,12 +2133,12 @@ def _send_pending_fee_email(student):
     if not student.email:
         return
     
-    subject = f"⚠️ Fee Payment Reminder - {student.name} | Learnmore Technologies"
+    subject = f"⚠️ Fee Payment Reminder - {student.name} | Fast Learning Technologies"
     
     message = f"""
 Dear {student.name},
 
-We hope you are learning well at Learnmore Technologies.
+We hope you are learning well at Fast Learning Technologies.
 
 This is an automated reminder regarding your pending course fee.
 
@@ -2096,10 +2151,10 @@ This is an automated reminder regarding your pending course fee.
 
 Please clear your pending fee at the earliest to continue uninterrupted learning.
 
-📞 For any queries, contact us at 90365 24555
+📞 For any queries, contact us at +91 9663550666
 
 Thank you,
-Learnmore Technologies Team
+Fast Learning Technologies Team
     """.strip()
     
     send_mail(
@@ -2126,7 +2181,7 @@ def _send_pending_fee_whatsapp(student):
     if len(phone_clean) == 10:
         phone = "91" + phone_clean
     
-    message = f"""📢 *Fee Payment Reminder* - Learnmore Technologies
+    message = f"""📢 *Fee Payment Reminder* - Fast Learning Technologies
 
 Dear {student.name},
 
@@ -2139,10 +2194,10 @@ Your pending course fee needs attention:
 
 Please clear your dues at the earliest.
 
-For payment assistance, contact: 90365 24555
+For payment assistance, contact: +91 9663550666
 
 Thank you,
-Learnmore Technologies Team"""
+Fast Learning Technologies Team"""
     
     url = "https://publicapi.myoperator.co/chat/messages"
     headers = {
@@ -2541,14 +2596,14 @@ class TaxInvoiceView(APIView):
                     # Fallback text if logo fails
                     p.setFont("Helvetica-Bold", 8)
                     p.setFillColor(colors.black)
-                    p.drawString(38, y - 12, "Learnmore")
+                    p.drawString(38, y - 12, "Fast Learning")
                     p.setFont("Helvetica", 7)
                     p.drawString(38, y - 22, "Technologies")
             else:
                 # Fallback text if no logo found
                 p.setFont("Helvetica-Bold", 8)
                 p.setFillColor(colors.black)
-                p.drawString(38, y - 12, "Learnmore")
+                p.drawString(38, y - 12, "Fast Learning")
                 p.setFont("Helvetica", 7)
                 p.drawString(38, y - 22, "Technologies")
 
@@ -2563,7 +2618,7 @@ class TaxInvoiceView(APIView):
             p.rect(30, y - 22, width - 60, 22, fill=1, stroke=0)
             p.setFillColor(colors.white)
             p.setFont("Helvetica-Bold", 11)
-            p.drawString(36, y - 15, "Edulearnteh Technologies Private Limited")
+            p.drawString(36, y - 15, "Fast Learning Technologies Private Limited")
             p.setFont("Helvetica-Bold", 9)
             p.drawString(width - 230, y - 9, "GSTIN")
             p.setFont("Helvetica", 9)
@@ -2577,16 +2632,16 @@ class TaxInvoiceView(APIView):
             # ── Address Section ─────────────────────────────────────────
             p.setFillColor(colors.black)
             p.setFont("Helvetica", 8)
-            p.drawString(36, y - 10, "No 5/3, 3rd Floor, Kundalahalli Gate, Varthur Rd,")
+            p.drawString(36, y - 10, "2JRC+443, Rajendra Infotech Rd, Manayata Tech Park,")
             p.setFont("Helvetica-Bold", 8)
             p.drawString(width - 200, y - 10, "Invoice Date:")
             p.setFont("Helvetica", 8)
             p.drawString(width - 135, y - 10, invoice_date)
             y -= 13
 
-            p.drawString(36, y - 10, "Next to AXIS Bank, Bengaluru, Karnataka 560066")
+            p.drawString(36, y - 10, "Nagavara, Bengaluru, Karnataka 560045")
             y -= 13
-            p.drawString(36, y - 10, "Contact No: 09514203013")
+            p.drawString(36, y - 10, "Contact No: +91 9663550666")
             y -= 18
             hline(y)
 
@@ -2750,7 +2805,7 @@ class TaxInvoiceView(APIView):
             y -= 10
             p.setFont("Helvetica-Bold", 8)
             p.setFillColor(colors.black)
-            p.drawRightString(width - 36, y, "For Edulearnteh Technologies Private Limited")
+            p.drawRightString(width - 36, y, "For Fast Learning Technologies Private Limited")
             y -= 40  # space for signature
             p.drawRightString(width - 36, y, "Authorised Signatory")
 
@@ -2980,11 +3035,11 @@ def _generate_tax_invoice_pdf(student):
         except:
             p.setFont("Helvetica-Bold", 8)
             p.setFillColor(colors.black)
-            p.drawString(38, y - 12, "Learnmore")
+            p.drawString(38, y - 12, "Fast Learning")
     else:
         p.setFont("Helvetica-Bold", 8)
         p.setFillColor(colors.black)
-        p.drawString(38, y - 12, "Learnmore")
+        p.drawString(38, y - 12, "Fast Learning")
         p.setFont("Helvetica", 7)
         p.drawString(38, y - 22, "Technologies")
 
@@ -2999,7 +3054,7 @@ def _generate_tax_invoice_pdf(student):
     p.rect(30, y - 22, width - 60, 22, fill=1, stroke=0)
     p.setFillColor(colors.white)
     p.setFont("Helvetica-Bold", 11)
-    p.drawString(36, y - 15, "Edulearnteh Technologies Private Limited")
+    p.drawString(36, y - 15, "Fast Learning Technologies Private Limited")
     p.setFont("Helvetica-Bold", 9)
     p.drawString(width - 230, y - 9, "GSTIN")
     p.setFont("Helvetica", 9)
@@ -3012,15 +3067,15 @@ def _generate_tax_invoice_pdf(student):
 
     p.setFillColor(colors.black)
     p.setFont("Helvetica", 8)
-    p.drawString(36, y - 10, "No 5/3, 3rd Floor, Kundalahalli Gate, Varthur Rd,")
+    p.drawString(36, y - 10, "2JRC+443, Rajendra Infotech Rd, Manayata Tech Park,")
     p.setFont("Helvetica-Bold", 8)
     p.drawString(width - 200, y - 10, "Invoice Date:")
     p.setFont("Helvetica", 8)
     p.drawString(width - 135, y - 10, invoice_date)
     y -= 13
-    p.drawString(36, y - 10, "Next to AXIS Bank, Bengaluru, Karnataka 560066")
+    p.drawString(36, y - 10, "Nagavara, Bengaluru, Karnataka 560045")
     y -= 13
-    p.drawString(36, y - 10, "Contact No: 09514203013")
+    p.drawString(36, y - 10, "Contact No: +91 9663550666")
     y -= 18
     hline(y)
 
@@ -3160,7 +3215,7 @@ def _generate_tax_invoice_pdf(student):
     y -= 10
     p.setFont("Helvetica-Bold", 8)
     p.setFillColor(colors.black)
-    p.drawRightString(width - 36, y, "For Edulearnteh Technologies Private Limited")
+    p.drawRightString(width - 36, y, "For Fast Learning Technologies Private Limited")
     y -= 40
     p.drawRightString(width - 36, y, "Authorised Signatory")
 

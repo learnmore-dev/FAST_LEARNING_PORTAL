@@ -203,10 +203,10 @@ const Navbar = () => {
         <div style={N.bar}>
           {/* Brand */}
           <Link to="/" style={N.brand}>
-            <div style={N.brandIcon}>L</div>
+            <div style={N.brandIcon}>F</div>
             <span>
-              <span style={{ color: '#111827', fontWeight: 800 }}>Learnmore</span>
-              <span style={{ color: '#2563eb', fontWeight: 700 }}> Technologies</span>
+              <span style={{ color: '#111827', fontWeight: 800 }}>FAST</span>
+              <span style={{ color: '#2563eb', fontWeight: 700 }}> LEARNING</span>
             </span>
           </Link>
 

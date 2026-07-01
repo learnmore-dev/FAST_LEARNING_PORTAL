@@ -187,8 +187,8 @@ const AdminNavbar = () => {
 
           {/* Brand */}
           <BootstrapNavbar.Brand as={Link} to="/admin">
-            <span style={{ color: '#fff' }}>Learnmore</span>
-            <span style={{ color: '#fbbf24' }}> Technologies</span>
+            <span style={{ color: '#fff' }}>FAST</span>
+            <span style={{ color: '#fbbf24' }}> LEARNING</span>
             <span className="admin-badge">Admin</span>
           </BootstrapNavbar.Brand>
 
