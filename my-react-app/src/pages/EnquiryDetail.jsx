@@ -295,24 +295,23 @@ const EnquiryDetail = () => {
                       <small className="text-muted ms-2">(search & select multiple)</small>
                     </Form.Label>
                     <CreatableSelect
-  isMulti
-  options={COURSE_OPTIONS}
-  value={selectedCourses}
-  onChange={setSelectedCourses}
-  styles={selectStyles}
-  placeholder="Type to search courses..."
-  noOptionsMessage={({ inputValue }) =>
-    inputValue
-      ? `No course found for "${inputValue}" — it will be added as custom`
-      : 'Start typing to search'
-  }
-  onCreateOption={(inputValue) => {
-    const newOption = { value: inputValue, label: inputValue };
-    setSelectedCourses(prev => [...prev, newOption]);
-  }}
-  formatCreateLabel={(inputValue) => `Add "${inputValue}"`}
-  isClearable
-  closeMenuOnSelect={false}
+                      isMulti
+                      options={COURSE_OPTIONS}
+                      value={selectedCourses}
+                      onChange={setSelectedCourses}
+                      styles={selectStyles}
+                      placeholder="Type to search courses..."
+                      noOptionsMessage={({ inputValue }) =>
+                        inputValue
+                          ? `No course found for "${inputValue}" — it will be added as custom`
+                          : 'Start typing to search'
+                      }
+                      onCreateOption={(inputValue) => {
+                        const newOption = { value: inputValue, label: inputValue };
+                        setSelectedCourses(prev => [...prev, newOption]);
+                      }}
+                      formatCreateLabel={(inputValue) => `Add "${inputValue}"`}
+                      isClearable
                       closeMenuOnSelect={false}
                     />
                     {selectedCourses.length > 0 && (
@@ -346,13 +345,14 @@ const EnquiryDetail = () => {
                     </Form.Select>
                   </Col>
 
+                  {/* ✅ FIXED — value now matches label so saved data & dropdown stay in sync */}
                   <Col md={6}>
                     <Form.Label>Branch</Form.Label>
                     <Form.Select name="branch" value={formData.branch} onChange={handleInputChange}>
                       <option value="">Select Branch</option>
-                      <option value="Kalyan Nagar">Kalyan Nagar</option>
-                      <option value="BTM">BTM</option>
-                      <option value="Marathahalli">Marathahalli</option>
+                      <option value="Manyata">Manyata</option>
+                      <option value="Veeranpalaya">Veeranpalaya</option>
+                      <option value="Other">Other</option>
                       <option value="Online">Online</option>
                     </Form.Select>
                   </Col>

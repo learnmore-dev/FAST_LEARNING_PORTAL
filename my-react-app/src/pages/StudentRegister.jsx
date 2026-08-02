@@ -364,7 +364,7 @@ const StudentRegister = () => {
   // ✅ Options for the course CreatableSelect (search & multi-pick)
   const COURSE_OPTIONS = courses.map(c => ({ value: c, label: c }));
 
-  const branches = ['Kalyan Nagar', 'BTM Layout', 'Marathahalli', 'Hebbal', 'Electronic City', 'Koramangala'];
+  const branches = ['Veeranpalaya', 'Manyata', 'Online', 'Other'];
   const trainingModes = ['Online', 'Offline', 'Hybrid'];
   const paymentModes = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Net Banking', 'Cheque', 'Demand Draft'];
 
