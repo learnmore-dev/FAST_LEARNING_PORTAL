@@ -294,9 +294,9 @@ const EnquiryList = () => {
                   <Form.Label>Branch</Form.Label>
                   <Form.Select name="branch" value={filters.branch} onChange={handleFilterChange}>
                     <option value="">All Branches</option>
-                    <option>Kalyan Nagar</option>
-                    <option>BTM</option>
-                    <option>Marathahalli</option>
+                    <option>Manyata</option>
+                    <option>Veeranpalaya</option>
+                    <option>Other</option>
                     <option>Online</option>
                   </Form.Select>
                   <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('branch')}>↺ Reset</Button>
@@ -692,9 +692,9 @@ const EnquiryList = () => {
                     <Form.Label>Branch</Form.Label>
                     <Form.Select name="branch" value={formData.branch} onChange={handleFormChange}>
                       <option value="">Select Branch</option>
-                      <option>Kalyan Nagar</option>
-                      <option>BTM</option>
-                      <option>Marathahalli</option>
+                      <option>Manyata</option>
+                      <option>Veeranpalaya</option>
+                      <option>Other</option>
                       <option>Online</option>
                     </Form.Select>
                   </Col>
