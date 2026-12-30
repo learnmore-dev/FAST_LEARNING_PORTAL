@@ -16,7 +16,7 @@ import { getEnquiries, createEnquiry, markEnquiriesBulk } from '../services/api'
 const getApiError = (error, fallback) =>
   error?.response?.data?.error || fallback;
 import CourseFeeModal from '../components/CourseFeeModal';
-import '../components/EnquiryList.css';
+import '../components/Enquirylist.css';
 
 // ✅ Course options list
 const COURSE_OPTIONS = [

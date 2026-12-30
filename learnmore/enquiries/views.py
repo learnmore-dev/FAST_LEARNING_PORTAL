@@ -558,9 +558,8 @@ class EnquiryListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        is_admin = request.user.is_superuser 
-        qs = Enquiry.objects.all().order_by("-created_at") if is_admin \
-            else Enquiry.objects.filter(counsellor=request.user).order_by("-created_at")
+        # All logged-in users can see every enquiry.
+        qs = Enquiry.objects.all().order_by("-created_at")
 
         counselor      = request.GET.get("counselor")
         course         = request.GET.get("course")
@@ -598,7 +597,7 @@ class EnquiryListCreateView(APIView):
         start = (page - 1) * page_size
         end = start + page_size
 
-        counselors = list(User.objects.all().values_list("username", flat=True)) if is_admin else [request.user.username]
+        counselors = list(User.objects.all().values_list("username", flat=True))
 
         return Response({
             "results": EnquirySerializer(qs[start:end], many=True).data,
@@ -631,9 +630,6 @@ class EnquiryDetailView(APIView):
             enquiry = Enquiry.objects.get(pk=pk)
         except Enquiry.DoesNotExist:
             return None, Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        is_admin = request.user.is_superuser 
-        if not is_admin and enquiry.counsellor != request.user:
-            return None, Response({"error": "Permission denied"}, status=status.HTTP_403_FORBIDDEN)
         return enquiry, None
 
     def get(self, request, pk):
@@ -701,8 +697,6 @@ class EnquiryBulkStatusView(APIView):
             return Response({"error": "Select at least one enquiry."}, status=status.HTTP_400_BAD_REQUEST)
 
         qs = Enquiry.objects.filter(id__in=ids)
-        if not request.user.is_superuser:
-            qs = qs.filter(counsellor=request.user)
         updated = qs.update(status=new_status)
         return Response({"message": f"{updated} enquiry marked as {new_status}.", "updated": updated})
 

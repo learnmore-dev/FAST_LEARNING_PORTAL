@@ -7,7 +7,7 @@ import {
   markCourseComplete, addTrainerPayment, updateTrainerAssignment,
   downloadFeeReceipt, downloadCertificate, downloadInvoice, triggerDownload,
 } from '../services/api';
-import { PRO_STYLES } from './proStyles';
+import { PRO_STYLES } from './Prostyles';
 
 /* ── helpers ── */
 const fmt = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';

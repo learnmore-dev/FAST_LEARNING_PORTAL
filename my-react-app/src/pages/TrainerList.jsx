@@ -8,7 +8,7 @@ import {
 import { toast } from 'react-toastify';
 import { getTrainers, createTrainer, updateTrainer, deleteTrainer } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { PRO_STYLES } from './proStyles';
+import { PRO_STYLES } from './Prostyles';
 
 /* ── helpers ── */
 const initials = (name = '') =>

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { FaSearch, FaEdit, FaEye, FaPlus, FaUser } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { getStudents } from '../services/api';
-import { PRO_STYLES } from './proStyles';
+import { PRO_STYLES } from './Prostyles';
 
 /* ── helpers ── */
 const initials = (name = '') =>
