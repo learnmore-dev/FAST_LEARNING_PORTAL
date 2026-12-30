@@ -242,6 +242,9 @@ const AdminNavbar = () => {
                 <NavDropdown.Item as={Link} to="/admin/enquiries">
                   <FaListAlt /> Enquiries
                 </NavDropdown.Item>
+                <NavDropdown.Item as={Link} to="/admin/spam-duplicates">
+                  Spam & Duplicate
+                </NavDropdown.Item>
               </NavDropdown>
 
               <Nav.Link as={Link} to="/admin/trainers" className={isActive('/admin/trainers') ? 'active-link' : ''}>

@@ -30,8 +30,8 @@ const QuickEnquiryForm = ({ mobile, date, onClose }) => {
       await createEnquiry(formData);
       toast.success('Enquiry added successfully!');
       onClose();
-    } catch {
-      toast.error('Failed to add enquiry');
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to add enquiry');
     }
   };
 
@@ -85,9 +85,8 @@ const QuickEnquiryForm = ({ mobile, date, onClose }) => {
             <Form.Label>Branch</Form.Label>
             <Form.Select name="branch" value={formData.branch} onChange={handleChange}>
               <option value="">Select Branch</option>
-              <option value="Kalyan Nagar">Kalyan Nagar</option>
-              <option value="BTM">BTM</option>
-              <option value="Marathahalli">Marathahalli</option>
+              <option value="Manyata">Manyata</option>
+              <option value="Veeranpalaya">Veeranpalaya</option>
               <option value="Online">Online</option>
             </Form.Select>
           </Col>
@@ -170,10 +169,10 @@ const CallLog = () => {
     const callDateObj = new Date(callDate);
     const diffDays    = Math.floor((today - callDateObj) / (1000 * 60 * 60 * 24));
 
-    if (diffDays === 0) return { type: 'hot',  label: 'Hot',  color: '#dc3545', bg: '#fff5f5', icon: <FaFire />,       desc: "Aaj ka call" };
-    if (diffDays <= 3)  return { type: 'warm', label: 'Warm', color: '#fd7e14', bg: '#fff8f0', icon: <FaPhoneAlt />,   desc: `${diffDays} din pehle` };
-    if (diffDays <= 7)  return { type: 'cool', label: 'Cool', color: '#0dcaf0', bg: '#f0fbff', icon: <FaClock />,      desc: `${diffDays} din pehle` };
-    return               { type: 'cold', label: 'Cold', color: '#6c757d', bg: '#f8f9fa', icon: <FaSnowflake />,  desc: `${diffDays} din pehle` };
+    if (diffDays === 0) return { type: 'hot',  label: 'Hot',  color: '#dc3545', bg: '#fff5f5', icon: <FaFire />,       desc: "Today's call" };
+    if (diffDays <= 3)  return { type: 'warm', label: 'Warm', color: '#fd7e14', bg: '#fff8f0', icon: <FaPhoneAlt />,   desc: `${diffDays} day${diffDays === 1 ? '' : 's'} ago` };
+    if (diffDays <= 7)  return { type: 'cool', label: 'Cool', color: '#0dcaf0', bg: '#f0fbff', icon: <FaClock />,      desc: `${diffDays} days ago` };
+    return               { type: 'cold', label: 'Cold', color: '#6c757d', bg: '#f8f9fa', icon: <FaSnowflake />,  desc: `${diffDays} days ago` };
   };
 
   const getCallTypeBadge = (callType) => {
@@ -291,7 +290,7 @@ const CallLog = () => {
       <Row className="g-3 mb-4">
         {[
           { label: 'Total Calls',  value: stats.total, color: '#1a56db', icon: <FaPhone size={32} />,      sub: 'All time' },
-          { label: 'Hot (Today)',  value: stats.today, color: '#dc3545', icon: <FaFire size={32} />,        sub: "Aaj ke calls" },
+          { label: 'Hot (Today)',  value: stats.today, color: '#dc3545', icon: <FaFire size={32} />,        sub: "Today's calls" },
           { label: 'This Week',   value: stats.week,  color: '#fd7e14', icon: <FaChartLine size={32} />,   sub: 'Last 7 days' },
           { label: 'This Month',  value: stats.month, color: '#0dcaf0', icon: <FaCalendarAlt size={32} />, sub: 'Last 30 days' },
         ].map((s, i) => (
@@ -493,7 +492,7 @@ const CallLog = () => {
                             <Button
                               variant="outline-success"
                               size="sm"
-                              href={`https://wa.me/${getWhatsAppNumber(log.caller_number)}?text=Hello%2C%20FAST%20LEARNING%20se%20bol%20rahe%20hain.%20Aapka%20call%20mila%20tha%2C%20kripya%20apni%20requirements%20batayein.`}
+                              href={`https://wa.me/${getWhatsAppNumber(log.caller_number)}?text=Hello%2C%20this%20is%20FAST%20LEARNING.%20We%20received%20your%20call.%20Please%20share%20your%20requirements.`}
                               target="_blank"
                               rel="noopener noreferrer"
                               style={{ borderColor: '#25D366', color: '#25D366' }}

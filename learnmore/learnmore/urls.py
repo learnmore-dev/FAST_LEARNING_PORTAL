@@ -1,12 +1,11 @@
 from django.contrib import admin
-from django.urls import path, include, include
+from django.urls import path, include
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
 )
 
 urlpatterns = [
-    path('seo/', include('seo_project.urls')),
     path('admin/', admin.site.urls),
     
     # JWT Authentication endpoints

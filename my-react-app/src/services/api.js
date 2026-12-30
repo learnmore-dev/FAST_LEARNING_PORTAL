@@ -69,6 +69,9 @@ export const getEnquiry = (id) =>
 export const createEnquiry = (data) =>
   api.post('/enquiries/', data);
 
+export const markEnquiriesBulk = (ids, status) =>
+  api.post('/enquiries/bulk-status/', { ids, status });
+
 export const updateEnquiry = (id, data) =>
   api.put(`/enquiries/${id}/`, data);
 

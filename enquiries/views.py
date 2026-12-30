@@ -222,7 +222,7 @@ class AttendanceView(APIView):
         last_log = Attendance.objects.filter(user=request.user).order_by("-created_at").first()
         if last_log and last_log.action == action:
             return Response(
-                {"error": f"Already marked {action}. Pehle {('OUT' if action == 'IN' else 'IN')} karo."},
+                {"error": f"Already marked {action}. Please mark {('OUT' if action == 'IN' else 'IN')} first."},
                 status=status.HTTP_400_BAD_REQUEST
             )
         attendance = Attendance.objects.create(user=request.user, action=action)
@@ -768,7 +768,7 @@ class WhatsAppSendView(APIView):
         extra    = request.data.get("extra", {})
 
         if not phone or not msg_type:
-            return Response({"error": "phone aur type required hai"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Phone and type are required."}, status=status.HTTP_400_BAD_REQUEST)
 
         phone_clean = ''.join(filter(str.isdigit, phone))
         if len(phone_clean) == 10:
@@ -776,30 +776,30 @@ class WhatsAppSendView(APIView):
 
         if msg_type == "followup":
             message = (
-                f"Namaste {name}!\n\n"
-                f"Aapka Learnmore Technologies mein aaj follow-up scheduled hai.\n"
-                f"Kripya humse sampark karein.\n\n"
-                f"— Learnmore Technologies Team"
+                f"Hello {name}!\n\n"
+                f"Your follow-up with Fast Learning is scheduled for today.\n"
+                f"Please contact us at your convenience.\n\n"
+                f"— Fast Learning Team"
             )
         elif msg_type == "fee_due":
             pending = extra.get("pending_fee", "")
             course  = extra.get("course", "")
             message = (
-                f"Namaste {name}!\n\n"
-                f"Aapke {course} course ki fee reminder:\n"
+                f"Hello {name}!\n\n"
+                f"Fee reminder for your {course} course:\n"
                 f"Pending Amount: Rs. {pending}\n\n"
-                f"Kripya jald fee jama karein.\n\n"
-                f"— Learnmore Technologies Team"
+                f"Please pay the pending fee at the earliest.\n\n"
+                f"— Fast Learning Team"
             )
         else:
-            return Response({"error": "type followup ya fee_due hona chahiye"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Type must be followup or fee_due."}, status=status.HTTP_400_BAD_REQUEST)
 
         phone_number_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
         access_token    = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
 
         if not phone_number_id or not access_token:
             return Response(
-                {"error": "WhatsApp credentials missing — .env mein WHATSAPP_PHONE_NUMBER_ID aur WHATSAPP_ACCESS_TOKEN set karo"},
+                {"error": "WhatsApp credentials missing. Set WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ACCESS_TOKEN in .env."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
@@ -953,11 +953,11 @@ class FeeReceiptPDFView(APIView):
 
         p.setFillColor(colors.white)
         p.setFont("Helvetica-Bold", 20)
-        p.drawCentredString(width / 2, height - 38, "LEARNMORE TECHNOLOGIES")
+        p.drawCentredString(width / 2, height - 38, "FAST LEARNING")
         p.setFont("Helvetica", 10)
         p.drawCentredString(width / 2, height - 52,
             "No. 5/3, 3rd Floor, Kundalahalli Gate, Varthur Rd, Bengaluru - 560066")
-        p.drawCentredString(width / 2, height - 64, "Mob: 90365 24555  |  www.learnmoretechnologies.in")
+        p.drawCentredString(width / 2, height - 64, "Mob: 90365 24555  |  fastlearningtechnologies.com")
 
         # Fee Receipt Title
         p.setFillColor(colors.HexColor("#4f5d75"))
@@ -1089,7 +1089,7 @@ class FeeReceiptPDFView(APIView):
             "1. The amount paid once is non-refundable.",
             "2. The student should strictly adhere to the batch / schedule timings specified by the centre.",
             "3. Student is expected to produce this receipt at the time of collecting the course completion certificate.",
-            "4. Learnmore Technologies reserves the right to change batch timings with prior notice.",
+            "4. Fast Learning reserves the right to change batch timings with prior notice.",
         ]
         p.setFont("Helvetica", 8)
         p.setFillColor(colors.HexColor("#555555"))
@@ -1107,7 +1107,7 @@ class FeeReceiptPDFView(APIView):
         p.drawCentredString(width - 135, y - 12, "Authorised Signatory")
         p.setFont("Helvetica", 7.5)
         p.setFillColor(colors.HexColor("#777777"))
-        p.drawCentredString(width - 135, y - 24, "Learnmore Technologies Pvt. Ltd.")
+        p.drawCentredString(width - 135, y - 24, "Fast Learning Pvt. Ltd.")
 
         # Footer
         p.setFillColor(colors.HexColor("#4f5d75"))
@@ -1118,7 +1118,7 @@ class FeeReceiptPDFView(APIView):
             "This is a digitally generated receipt. Physical signature is not required.")
         p.setFont("Helvetica", 8)
         p.drawCentredString(width / 2, 11,
-            "Learnmore Technologies Pvt. Ltd.  |  www.learnmoretechnologies.in  |  Mob: 90365 24555")
+            "Fast Learning Pvt. Ltd.  |  fastlearningtechnologies.com  |  Mob: 90365 24555")
 
         p.save()
         buffer.seek(0)
@@ -1160,7 +1160,7 @@ class CertificateGeneratorView(APIView):
         # Organisation Name
         p.setFillColor(colors.HexColor("#4f5d75"))
         p.setFont("Helvetica-Bold", 28)
-        p.drawCentredString(PAGE_W / 2, PAGE_H - 90, "LEARNMORE TECHNOLOGIES")
+        p.drawCentredString(PAGE_W / 2, PAGE_H - 90, "FAST LEARNING")
 
         # Certificate Title
         p.setFillColor(colors.HexColor("#c9a84c"))
@@ -1220,14 +1220,14 @@ class CertificateGeneratorView(APIView):
         p.line(80, sig_y + 18, 230, sig_y + 18)
         p.drawCentredString(155, sig_y, "Director")
         p.setFont("Helvetica", 9)
-        p.drawCentredString(155, sig_y - 14, "Learnmore Technologies")
+        p.drawCentredString(155, sig_y - 14, "Fast Learning")
 
         # Right signature
         p.setFont("Helvetica-Bold", 11)
         p.line(PAGE_W - 230, sig_y + 18, PAGE_W - 80, sig_y + 18)
         p.drawCentredString(PAGE_W - 155, sig_y, "Training Head")
         p.setFont("Helvetica", 9)
-        p.drawCentredString(PAGE_W - 155, sig_y - 14, "Learnmore Technologies")
+        p.drawCentredString(PAGE_W - 155, sig_y - 14, "Fast Learning")
 
         # Cert ID watermark
         p.setFillColor(colors.HexColor("#eeeeee"))
@@ -1490,14 +1490,14 @@ def _send_email_reminder(student, installment):
     if not student.email:
         return
 
-    subject = f"Fee Installment Due Today — {student.name} | Learnmore Technologies"
+    subject = f"Fee Installment Due Today — {student.name} | Fast Learning"
 
     message = f"""
 Dear {student.name},
 
 We hope you are doing well.
 
-This is a gentle reminder that your fee installment for the course "{student.course}" at Learnmore Technologies is due today.
+This is a gentle reminder that your fee installment for the course "{student.course}" at Fast Learning is due today.
 
 Installment Details:
 - Installment Number : {installment.installment_number}
@@ -1511,15 +1511,15 @@ If you have already completed the payment, please ignore this message.
 Thank you for your attention.
 
 Warm regards,  
-Learnmore Technologies  
+Fast Learning  
 Mobile: 90365 24555  
-Website: www.learnmoretechnologies.in
+Website: fastlearningtechnologies.com
     """.strip()
 
     send_mail(
         subject=subject,
         message=message,
-        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@learnmoretechnologies.in'),
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@fastlearningtechnologies.com'),
         recipient_list=[student.email],
         fail_silently=False,
     )

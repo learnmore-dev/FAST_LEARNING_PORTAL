@@ -167,7 +167,7 @@ const EnquiryDetail = () => {
       setNewComment('');
       loadEnquiry();
     } catch (error) {
-      toast.error('Failed to update enquiry');
+      toast.error(error.response?.data?.error || 'Failed to update enquiry');
     } finally {
       setSaving(false);
     }
@@ -331,6 +331,8 @@ const EnquiryDetail = () => {
                       <option value="Joined">Joined</option>
                       <option value="Visited">Visited</option>
                       <option value="TT Priorty">TT Priorty</option>
+                      <option value="Duplicate">Duplicate</option>
+                      <option value="Spam">Spam</option>
                     </Form.Select>
                   </Col>
 

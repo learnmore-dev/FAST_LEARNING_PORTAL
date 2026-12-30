@@ -246,7 +246,7 @@ const AdminDashboard = () => {
   };
 
   const handleExcelExport = async () => {
-    if (!selectedUser) return toast.warn('Pehle employee select karo');
+    if (!selectedUser) return toast.warn('Please select an employee first.');
     setExporting(true);
     try {
       const res = await exportAttendanceExcel({ user_id: selectedUser, month: selectedMonth });
@@ -359,7 +359,7 @@ const AdminDashboard = () => {
             </div>
 
             {leaves.length === 0 ? (
-              <p style={S.empty}>Koi leave request nahi mili.</p>
+              <p style={S.empty}>No leave requests found.</p>
             ) : (
               <>
                 <div style={S.tableWrap}>
@@ -456,7 +456,7 @@ const AdminDashboard = () => {
             </div>
 
             {!selectedUser ? (
-              <p style={S.empty}>Koi employee select karo attendance dekhne ke liye.</p>
+              <p style={S.empty}>Select an employee to view attendance.</p>
             ) : attendanceLoading ? (
               <div style={{ textAlign: 'center', padding: '32px 0' }}><Spinner animation="border" /></div>
             ) : (
@@ -547,7 +547,7 @@ const AdminDashboard = () => {
             {allUsersLoading ? (
               <div style={{ textAlign: 'center', padding: '32px 0' }}><Spinner animation="border" /></div>
             ) : allUsersAttendance.length === 0 ? (
-              <p style={S.empty}>Koi attendance data nahi mila.</p>
+              <p style={S.empty}>No attendance data found.</p>
             ) : (
               <div style={{ ...S.tableWrap, maxHeight: 460 }}>
                 <table style={S.table}>

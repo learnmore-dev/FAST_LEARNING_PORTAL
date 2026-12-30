@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   FaHome, FaListAlt, FaChalkboardTeacher, FaCogs, FaUserCircle,
   FaPhone, FaSignOutAlt, FaUserPlus, FaUserGraduate, FaUsers,
-  FaChevronDown, FaBell, FaBars, FaTimes, FaCalendarAlt
+  FaChevronDown, FaBell, FaBars, FaTimes, FaCalendarAlt, FaBan
 } from 'react-icons/fa';
 
 /* ─── tiny hook: close dropdown on outside click ─── */
@@ -256,6 +256,7 @@ const Navbar = () => {
                 <DDivider />
                 <DDItem to="/admin/users" icon={<FaUsers />}>Manage Users</DDItem>
                 <DDItem to="/admin/groups" icon={<FaUserCircle />}>Manage Groups</DDItem>
+                <DDItem to="/admin/spam-duplicates" icon={<FaBan />}>Spam & Duplicate</DDItem>
               </NavDropdownCustom>
             )}
 
@@ -343,6 +344,7 @@ const Navbar = () => {
                 <Link to="/admin/users/new" className="lmt-mobile-link"><FaUserPlus /> Add User</Link>
                 <Link to="/admin/users" className="lmt-mobile-link"><FaUsers /> Manage Users</Link>
                 <Link to="/admin/groups" className="lmt-mobile-link"><FaUserCircle /> Groups</Link>
+                <Link to="/admin/spam-duplicates" className="lmt-mobile-link"><FaBan /> Spam & Duplicate</Link>
               </div>
             </>)}
 

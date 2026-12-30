@@ -77,7 +77,7 @@ export default function InvoiceList() {
     window.URL.revokeObjectURL(url);
   } catch (e) {
     console.error('Invoice download error:', e.response?.status, e.response?.data);
-    alert('Invoice download nahi hua. Console dekho.');
+    alert('Invoice download failed. Please try again.');
   }
 };
   const downloadBulkZip = async () => {
@@ -97,7 +97,7 @@ export default function InvoiceList() {
       window.URL.revokeObjectURL(url);
     } catch (e) {
       console.error('bulk download error:', e.response?.status, e.response?.data);
-      alert('Bulk download failed. Console dekho.');
+      alert('Bulk download failed. Please try again.');
     }
     setBulkLoading(false);
   };
@@ -116,7 +116,7 @@ export default function InvoiceList() {
             </p>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#1e1b4b' }}>Tax Invoices</h1>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-              {total} students · Individual ya bulk download by joining month
+              {total} students · Individual or bulk download by joining month
             </p>
           </div>
           <button
@@ -178,7 +178,7 @@ export default function InvoiceList() {
               <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid #e0e7ff', borderRadius: 10, background: '#fff' }}>
                 {bulkPreview.students.length === 0 ? (
                   <p style={{ padding: 20, textAlign: 'center', color: '#94a3b8', margin: 0 }}>
-                    Is month mein koi student join nahi kiya.
+                    No students joined this month.
                   </p>
                 ) : bulkPreview.students.map(s => (
                   <label key={s.id} style={{
@@ -220,7 +220,7 @@ export default function InvoiceList() {
                     : `⬇ Download ${selectedIds.size} Invoice${selectedIds.size !== 1 ? 's' : ''} as ZIP`}
                 </button>
                 {!bulkLoading && selectedIds.size > 0 && (
-                  <span style={{ fontSize: 12, color: '#64748b' }}>Sab PDFs ek ZIP mein ayenge</span>
+                  <span style={{ fontSize: 12, color: '#64748b' }}>All PDFs will be downloaded in one ZIP</span>
                 )}
               </div>
             </div>
@@ -235,7 +235,7 @@ export default function InvoiceList() {
           <input
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); }}
-            placeholder="Name, mobile, student ID se search karo..."
+            placeholder="Search by name, mobile, or student ID..."
             style={{
               width: '100%', padding: '9px 12px 9px 34px',
               borderRadius: 9, border: '1.5px solid #e2e8f0',
@@ -270,7 +270,7 @@ export default function InvoiceList() {
             ) : students.length === 0 ? (
               <tr>
                 <td colSpan={8} style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>
-                  Koi student nahi mila.
+                  No students found.
                 </td>
               </tr>
             ) : students.map((s, idx) => {

@@ -36,6 +36,7 @@ urlpatterns = [
 
     # Enquiries
     path("enquiries/", views.EnquiryListCreateView.as_view(), name="enquiry_list_create"),
+    path("enquiries/bulk-status/", views.EnquiryBulkStatusView.as_view(), name="enquiry_bulk_status"),
     path("enquiries/<int:pk>/", views.EnquiryDetailView.as_view(), name="enquiry_detail"),
     path("enquiries/<int:pk>/comments/", views.EnquiryCommentCreateView.as_view(), name="enquiry_comments"),
     path("enquiries/public/", views.PublicEnquiryCreateView.as_view(), name="enquiry_public"),

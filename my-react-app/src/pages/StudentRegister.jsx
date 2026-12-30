@@ -364,7 +364,7 @@ const StudentRegister = () => {
   // ✅ Options for the course CreatableSelect (search & multi-pick)
   const COURSE_OPTIONS = courses.map(c => ({ value: c, label: c }));
 
-  const branches = ['Veeranpalaya', 'Manyata', 'Online', 'Other'];
+  const branches = ['Manyata', 'Veeranpalaya', 'Online', 'Other'];
   const trainingModes = ['Online', 'Offline', 'Hybrid'];
   const paymentModes = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Net Banking', 'Cheque', 'Demand Draft'];
 
@@ -458,8 +458,8 @@ const StudentRegister = () => {
     if (paid > total) { toast.error('Paid fee cannot be greater than total fee'); return false; }
     if (formData.payment_plan !== 'full') {
       for (let inst of getActiveInstallments()) {
-        if (!inst.amount || parseFloat(inst.amount) <= 0) { toast.error(`Installment ${inst.installment_number} ka amount enter karo`); return false; }
-        if (!inst.due_date) { toast.error(`Installment ${inst.installment_number} ki due date enter karo`); return false; }
+        if (!inst.amount || parseFloat(inst.amount) <= 0) { toast.error(`Please enter the amount for installment ${inst.installment_number}.`); return false; }
+        if (!inst.due_date) { toast.error(`Please enter the due date for installment ${inst.installment_number}.`); return false; }
       }
     }
     return true;
@@ -495,7 +495,7 @@ const StudentRegister = () => {
       handleReset();
     } catch (error) {
       console.error('Failed to register student:', error);
-      toast.error('Failed to register student. Please try again.');
+      toast.error(error.response?.data?.error || 'Failed to register student. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -766,7 +766,7 @@ const StudentRegister = () => {
                   <div className="sr2-plan-head"><FaLayerGroup /> Payment Plan</div>
                   <div className="sr2-plan-opts">
                     {[
-                      { value: 'full', label: '💰 Full Payment', desc: 'Ek baar mein poora' },
+                      { value: 'full', label: '💰 Full Payment', desc: 'Pay the full amount at once' },
                       { value: 'installment_2', label: '📆 2 Installments', desc: '1st + 2nd installment' },
                       { value: 'installment_3', label: '📆 3 Installments', desc: '1st + 2nd + 3rd installment' },
                     ].map(opt => (

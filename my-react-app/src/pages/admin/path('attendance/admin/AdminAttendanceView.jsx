@@ -93,7 +93,7 @@ const AdminAttendanceView = () => {
 
         {/* Table */}
         {!selectedUser ? (
-          <p className="text-muted">Koi employee select karo attendance dekhne ke liye.</p>
+          <p className="text-muted">Select an employee to view attendance.</p>
         ) : loading ? (
           <div className="text-center py-4"><Spinner animation="border" /></div>
         ) : (
@@ -112,7 +112,7 @@ const AdminAttendanceView = () => {
                 <tbody>
                   {attendance.length === 0 ? (
                     <tr>
-                      <td colSpan="5" className="text-muted">Is mahine koi attendance nahi mili.</td>
+                      <td colSpan="5" className="text-muted">No attendance found for this month.</td>
                     </tr>
                   ) : (
                     attendance.map((day, i) => (

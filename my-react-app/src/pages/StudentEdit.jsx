@@ -44,7 +44,7 @@ const StudentEdit = () => {
   const [editSaving, setEditSaving]                 = useState(false);
   const [deletingId, setDeletingId]                 = useState(null);
 
-  const branches = ['Main Campus', 'North Campus', 'South Campus', 'Kalyan Nagar', 'BTM Layout', 'Marathahalli'];
+  const branches = ['Manyata', 'Veeranpalaya', 'Online', 'Other'];
   const trainingModes = ['Online', 'Offline', 'Hybrid'];
   const paymentModes = ['Cash', 'Online', 'Card', 'Cheque', 'UPI'];
 
@@ -106,7 +106,7 @@ const StudentEdit = () => {
       loadStudent();
     } catch (error) {
       console.error('Failed to update student:', error);
-      toast.error('Failed to update student details');
+      toast.error(error.response?.data?.error || 'Failed to update student details');
     } finally {
       setSaving(false);
     }

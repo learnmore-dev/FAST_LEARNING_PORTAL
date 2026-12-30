@@ -11,7 +11,10 @@ import {
 } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import CreatableSelect from 'react-select/creatable';
-import { getEnquiries, createEnquiry } from '../services/api';
+import { getEnquiries, createEnquiry, markEnquiriesBulk } from '../services/api';
+
+const getApiError = (error, fallback) =>
+  error?.response?.data?.error || fallback;
 import CourseFeeModal from '../components/CourseFeeModal';
 import '../components/EnquiryList.css';
 
@@ -92,6 +95,9 @@ const EnquiryList = () => {
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showFeeModal, setShowFeeModal] = useState(false);
+  const [showMarkModal, setShowMarkModal] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [marking, setMarking] = useState(false);
 
   // ✅ Selected courses for CreatableSelect
   const [selectedCourses, setSelectedCourses] = useState([]);
@@ -119,6 +125,7 @@ const EnquiryList = () => {
       const params = { ...filters, page, page_size: pagination.page_size };
       const response = await getEnquiries(params);
       setEnquiries(response.data.results);
+      setSelectedIds([]);
       setPagination({
         page: response.data.page,
         total_pages: response.data.total_pages,
@@ -194,7 +201,42 @@ const EnquiryList = () => {
       });
       loadEnquiries(pagination.page);
     } catch (error) {
-      toast.error('Failed to add enquiry');
+      toast.error(getApiError(error, 'Failed to add enquiry'));
+    }
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === enquiries.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(enquiries.map(enquiry => enquiry.id));
+    }
+  };
+
+  const openMarkModal = () => {
+    if (selectedIds.length === 0) {
+      toast.warning('Please select at least one enquiry.');
+      return;
+    }
+    setShowMarkModal(true);
+  };
+
+  const handleMarkStatus = async (status) => {
+    setMarking(true);
+    try {
+      const response = await markEnquiriesBulk(selectedIds, status);
+      toast.success(response.data.message || `Marked as ${status}`);
+      setShowMarkModal(false);
+      setSelectedIds([]);
+      loadEnquiries(pagination.page);
+    } catch (error) {
+      toast.error(getApiError(error, `Failed to mark as ${status}`));
+    } finally {
+      setMarking(false);
     }
   };
 
@@ -206,7 +248,9 @@ const EnquiryList = () => {
       'Closed': 'status-closed',
       'Joined': 'status-joined',
       'Visited': 'status-joined',
-      'TT Priorty': 'status-joined'
+      'TT Priorty': 'status-joined',
+      'Spam': 'status-spam',
+      'Duplicate': 'status-duplicate'
     };
     return statusMap[status] || '';
   };
@@ -260,6 +304,8 @@ const EnquiryList = () => {
                     <option>Just Followup</option>
                     <option>Closed</option>
                     <option>Joined</option>
+                    <option>Duplicate</option>
+                    <option>Spam</option>
                   </Form.Select>
                   <Button variant="link" size="sm" className="btn-reset" onClick={() => resetFilter('status')}>↺ Reset</Button>
                 </Form.Group>
@@ -374,7 +420,7 @@ const EnquiryList = () => {
               <Button variant="warning" onClick={() => setShowFeeModal(true)}>
                 <FaRupeeSign /> Check Course Fee
               </Button>
-              <Button variant="success">
+              <Button variant="success" onClick={openMarkModal}>
                 <FaBan /> Mark Spam / Duplicate
               </Button>
             </div>
@@ -404,6 +450,14 @@ const EnquiryList = () => {
               <Table hover className="mb-0">
                 <thead>
                   <tr>
+                    <th style={{ width: 36 }}>
+                      <Form.Check
+                        type="checkbox"
+                        checked={enquiries.length > 0 && selectedIds.length === enquiries.length}
+                        onChange={toggleSelectAll}
+                        aria-label="Select all enquiries"
+                      />
+                    </th>
                     <th>Name</th>
                     <th>Mobile</th>
                     <th>Courses</th>
@@ -415,7 +469,7 @@ const EnquiryList = () => {
                 <tbody>
                   {enquiries.length === 0 ? (
                     <tr>
-                      <td colSpan="6">
+                      <td colSpan="7">
                         <div className="empty-state">
                           <FaInbox size={36} />
                           <span>No enquiries found</span>
@@ -425,6 +479,14 @@ const EnquiryList = () => {
                   ) : (
                     enquiries.map(enquiry => (
                       <tr key={enquiry.id}>
+                        <td>
+                          <Form.Check
+                            type="checkbox"
+                            checked={selectedIds.includes(enquiry.id)}
+                            onChange={() => toggleSelect(enquiry.id)}
+                            aria-label={`Select ${enquiry.name}`}
+                          />
+                        </td>
                         <td>
                           <Link to={`/enquiries/${enquiry.id}`} className="enquiry-link">
                             <FaUserCircle size={14} /> {enquiry.name}
@@ -673,7 +735,7 @@ const EnquiryList = () => {
                       <option>Just Followup</option>
                       <option>In Progress</option>
                       <option>Closed</option>
-                      <option>Joined</option>
+                      <opon>Joined</opon>
                       <option>Visited</option>
                       <option>TT Priorty</option>
                     </Form.Select>
@@ -731,6 +793,26 @@ const EnquiryList = () => {
 
       {/* Course Fee Modal */}
       <CourseFeeModal show={showFeeModal} onHide={() => setShowFeeModal(false)} />
+
+      <Modal show={showMarkModal} onHide={() => setShowMarkModal(false)} centered>
+        <Modal.Header closeButton>
+          <Modal.Title>Mark Spam / Duplicate</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {selectedIds.length} {selectedIds.length === 1 ? 'enquiry' : 'enquiries'} selected. Choose a status.
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={() => setShowMarkModal(false)} disabled={marking}>
+            Cancel
+          </Button>
+          <Button variant="warning" onClick={() => handleMarkStatus('Duplicate')} disabled={marking}>
+            Mark as Duplicate
+          </Button>
+          <Button variant="danger" onClick={() => handleMarkStatus('Spam')} disabled={marking}>
+            Mark as Spam
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </Container>
   );
 };

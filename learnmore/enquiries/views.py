@@ -25,6 +25,35 @@ import datetime
 from django.utils.dateparse import parse_datetime
 import pytz
 
+def normalize_mobile(value):
+    digits = "".join(ch for ch in str(value or "") if ch.isdigit())
+    return digits[-10:] if len(digits) >= 10 else digits
+
+
+def find_duplicate_by_mobile(model, mobile, exclude_id=None):
+    target = normalize_mobile(mobile)
+    if not target:
+        return None
+    qs = model.objects.all()
+    if exclude_id:
+        qs = qs.exclude(pk=exclude_id)
+    for obj in qs.only("id", "mobile", "name"):
+        if normalize_mobile(obj.mobile) == target:
+            return obj
+    return None
+
+
+def duplicate_mobile_response(existing, label):
+    return Response(
+        {
+            "error": f"Duplicate {label}: mobile {existing.mobile} already exists for {existing.name}.",
+            "duplicate": True,
+            "existing_id": existing.id,
+        },
+        status=status.HTTP_400_BAD_REQUEST,
+    )
+
+
 from .models import (
     Enquiry, EnquiryComment, CallLog, Attendance,
     Student, StudentPayment, Trainer,
@@ -338,14 +367,14 @@ class AttendanceView(APIView):
 
                 else:
                     return Response(
-                        {"error": "Aaj pehle se IN mark hai. Pehle OUT karo."},
+                        {"error": "IN is already marked for today. Please mark OUT first."},
                         status=status.HTTP_400_BAD_REQUEST
                     )
 
         elif action == "OUT":
             if not last_log or last_log.action != "IN":
                 return Response(
-                    {"error": "Pehle IN karo, phir OUT karo."},
+                    {"error": "Please mark IN first, then mark OUT."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
@@ -548,7 +577,11 @@ class EnquiryListCreateView(APIView):
 
         if counselor:     qs = qs.filter(counsellor__username=counselor)
         if course:        qs = qs.filter(course__icontains=course)
-        if status_filter: qs = qs.filter(status=status_filter)
+        if status_filter:
+            statuses = [item.strip() for item in status_filter.split(",") if item.strip()]
+            qs = qs.filter(status__in=statuses) if len(statuses) > 1 else qs.filter(status=statuses[0])
+        else:
+            qs = qs.exclude(status__in=["Spam", "Duplicate"])
         if source:        qs = qs.filter(source=source)
         if training_mode: qs = qs.filter(training_mode=training_mode)
         if branch:        qs = qs.filter(branch=branch)
@@ -577,6 +610,9 @@ class EnquiryListCreateView(APIView):
         })
 
     def post(self, request):
+        existing = find_duplicate_by_mobile(Enquiry, request.data.get("mobile"))
+        if existing:
+            return duplicate_mobile_response(existing, "enquiry")
         serializer = EnquirySerializer(data=request.data)
         if serializer.is_valid():
             enquiry = serializer.save(counsellor=request.user)
@@ -608,6 +644,11 @@ class EnquiryDetailView(APIView):
     def put(self, request, pk):
         enquiry, err = self._get_enquiry(request, pk)
         if err: return err
+        new_mobile = request.data.get("mobile")
+        if new_mobile:
+            existing = find_duplicate_by_mobile(Enquiry, new_mobile, exclude_id=enquiry.id)
+            if existing:
+                return duplicate_mobile_response(existing, "enquiry")
         serializer = EnquirySerializer(enquiry, data=request.data, partial=True)
         if serializer.is_valid():
             enquiry = serializer.save()
@@ -636,6 +677,9 @@ class PublicEnquiryCreateView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        existing = find_duplicate_by_mobile(Enquiry, request.data.get("mobile"))
+        if existing:
+            return duplicate_mobile_response(existing, "enquiry")
         data = request.data.copy()
         data["source"] = "QR Code"
         serializer = EnquirySerializer(data=data)
@@ -643,6 +687,24 @@ class PublicEnquiryCreateView(APIView):
             serializer.save()
             return Response({"message": "Enquiry submitted successfully."}, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class EnquiryBulkStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        ids = request.data.get("ids") or []
+        new_status = request.data.get("status")
+        if new_status not in ("Spam", "Duplicate"):
+            return Response({"error": "Status must be Spam or Duplicate."}, status=status.HTTP_400_BAD_REQUEST)
+        if not ids:
+            return Response({"error": "Select at least one enquiry."}, status=status.HTTP_400_BAD_REQUEST)
+
+        qs = Enquiry.objects.filter(id__in=ids)
+        if not request.user.is_superuser:
+            qs = qs.filter(counsellor=request.user)
+        updated = qs.update(status=new_status)
+        return Response({"message": f"{updated} enquiry marked as {new_status}.", "updated": updated})
 
 
 # ============================================================
@@ -729,6 +791,10 @@ class StudentListCreateView(APIView):
     def post(self, request):
         print("🔥 STUDENT POST HIT")
 
+        existing = find_duplicate_by_mobile(Student, request.data.get("mobile"))
+        if existing:
+            return duplicate_mobile_response(existing, "student")
+
         serializer = StudentSerializer(data=request.data)
 
         if not serializer.is_valid():
@@ -813,6 +879,11 @@ class StudentDetailView(APIView):
     def put(self, request, pk):
         student, err = self._get_student(pk)
         if err: return err
+        new_mobile = request.data.get("mobile")
+        if new_mobile:
+            existing = find_duplicate_by_mobile(Student, new_mobile, exclude_id=student.id)
+            if existing:
+                return duplicate_mobile_response(existing, "student")
         serializer = StudentSerializer(student, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
@@ -917,6 +988,9 @@ class TrainerListCreateView(APIView):
     def post(self, request):
         if not (request.user.is_superuser or request.user.is_staff):
             return Response({"error": "Permission denied"}, status=status.HTTP_403_FORBIDDEN)
+        existing = find_duplicate_by_mobile(Trainer, request.data.get("mobile"))
+        if existing:
+            return duplicate_mobile_response(existing, "trainer")
         serializer = TrainerSerializer(data=request.data)
         if serializer.is_valid():
             serializer.save()
@@ -943,6 +1017,11 @@ class TrainerDetailView(APIView):
         if err: return err
         if not (request.user.is_superuser or request.user.is_staff):
             return Response({"error": "Permission denied"}, status=status.HTTP_403_FORBIDDEN)
+        new_mobile = request.data.get("mobile")
+        if new_mobile:
+            existing = find_duplicate_by_mobile(Trainer, new_mobile, exclude_id=trainer.id)
+            if existing:
+                return duplicate_mobile_response(existing, "trainer")
         serializer = TrainerSerializer(trainer, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
@@ -1293,7 +1372,7 @@ class WhatsAppSendView(APIView):
         extra    = request.data.get("extra", {})
 
         if not phone or not msg_type:
-            return Response({"error": "phone aur type required hai"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Phone and type are required."}, status=status.HTTP_400_BAD_REQUEST)
 
         phone_clean = ''.join(filter(str.isdigit, phone))
         if len(phone_clean) == 10:
@@ -1301,30 +1380,30 @@ class WhatsAppSendView(APIView):
 
         if msg_type == "followup":
             message = (
-                f"Namaste {name}!\n\n"
-                f"Aapka Fast Learning Technologies mein aaj follow-up scheduled hai.\n"
-                f"Kripya humse sampark karein.\n\n"
+                f"Hello {name}!\n\n"
+                f"Your follow-up with Fast Learning Technologies is scheduled for today.\n"
+                f"Please contact us at your convenience.\n\n"
                 f"— Fast Learning Technologies Team"
             )
         elif msg_type == "fee_due":
             pending = extra.get("pending_fee", "")
             course  = extra.get("course", "")
             message = (
-                f"Namaste {name}!\n\n"
-                f"Aapke {course} course ki fee reminder:\n"
+                f"Hello {name}!\n\n"
+                f"Fee reminder for your {course} course:\n"
                 f"Pending Amount: Rs. {pending}\n\n"
-                f"Kripya jald fee jama karein.\n\n"
+                f"Please pay the pending fee at the earliest.\n\n"
                 f"— Fast Learning Technologies Team"
             )
         else:
-            return Response({"error": "type followup ya fee_due hona chahiye"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Type must be followup or fee_due."}, status=status.HTTP_400_BAD_REQUEST)
 
         phone_number_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
         access_token    = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
 
         if not phone_number_id or not access_token:
             return Response(
-                {"error": "WhatsApp credentials missing — .env mein WHATSAPP_PHONE_NUMBER_ID aur WHATSAPP_ACCESS_TOKEN set karo"},
+                {"error": "WhatsApp credentials missing. Set WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ACCESS_TOKEN in .env."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 

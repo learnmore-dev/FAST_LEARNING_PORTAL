@@ -74,7 +74,7 @@ const Home = () => {
 
   const handleMarkAttendance = async (action) => {
     try { await markAttendance(action); toast.success(`${action} marked successfully`); loadData(); }
-    catch { toast.error('Failed to mark attendance'); }
+    catch (error) { toast.error(error.response?.data?.error || 'Failed to mark attendance'); }
   };
 
   const handleApplyLeave = async (leaveData) => {

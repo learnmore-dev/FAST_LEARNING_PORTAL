@@ -28,6 +28,7 @@ import TrainerList from './pages/TrainerList';
 import TrainerDetail from './pages/TrainerDetail';
 import EnrollmentStats from './pages/admin/EnrollmentStats';
 import InvoiceList from './pages/admin/InvoiceList';
+import SpamDuplicateList from './pages/admin/SpamDuplicateList';
 
 
 
@@ -170,6 +171,7 @@ function App() {
               <Route path="groups/:id/edit" element={<GroupForm />} />
               <Route path="students" element={<StudentList />} />
               <Route path="enquiries" element={<EnquiryList />} />
+              <Route path="spam-duplicates" element={<SpamDuplicateList />} />
               <Route path="trainers" element={<TrainerList />} />
               <Route path="call-logs" element={<CallLog />} />
               <Route path="enrollments" element={<EnrollmentStats />} />

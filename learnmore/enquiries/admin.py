@@ -455,6 +455,6 @@ class StudentInstallmentAdmin(admin.ModelAdmin):
 
 
 # ================= CUSTOM ADMIN SITE CONFIGURATION =================
-admin.site.site_header = "LMT Academy Administration"
-admin.site.site_title = "LMT Academy Admin Portal"
-admin.site.index_title = "Welcome to LMT Academy Admin Dashboard"
+admin.site.site_header = "Fast Learning Administration"
+admin.site.site_title = "Fast Learning Admin Portal"
+admin.site.index_title = "Welcome to Fast Learning Admin Dashboard"

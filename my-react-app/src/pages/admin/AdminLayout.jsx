@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   FaTachometerAlt, FaUsers, FaUserCircle, FaChalkboardTeacher,
-  FaPhone, FaListAlt, FaGraduationCap, FaSignOutAlt, FaChevronRight, FaChartBar , FaFileInvoiceDollar
+  FaPhone, FaListAlt, FaGraduationCap, FaSignOutAlt, FaChevronRight, FaChartBar , FaFileInvoiceDollar, FaBan
 } from 'react-icons/fa';
 import Navbar from '../../components/Navbar';
 import { useAuth } from '../../context/AuthContext';
@@ -23,6 +23,7 @@ const AdminLayout = () => {
     { to: '/admin/groups',    icon: <FaUserCircle />,    label: 'Groups' },
     { to: '/admin/students',  icon: <FaGraduationCap />, label: 'Students' },
     { to: '/admin/enquiries', icon: <FaListAlt />,       label: 'Enquiries' },
+    { to: '/admin/spam-duplicates', icon: <FaBan />,     label: 'Spam & Duplicate' },
     { to: '/admin/trainers',  icon: <FaChalkboardTeacher />, label: 'Trainers' },
     { to: '/admin/call-logs', icon: <FaPhone />,         label: 'Call Logs' },
     { to: '/admin/enrollments', icon: <FaChartBar />, label: 'Enrollments' },

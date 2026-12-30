@@ -11,7 +11,7 @@ from django.conf import settings
 
 api_key = settings.MYOPERATOR_API_KEY
 phone = "919771970095"
-message = "Test from Learnmore Technologies"
+message = "Test from Fast Learning"
 
 print("="*60)
 print("TESTING ALL AUTHENTICATION METHODS")

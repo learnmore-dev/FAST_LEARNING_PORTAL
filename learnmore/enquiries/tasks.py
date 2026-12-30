@@ -17,12 +17,12 @@ def _send_pending_fee_email(student):
     if not student.email:
         return False
     
-    subject = f"⚠️ Fee Payment Reminder - {student.name} | Learnmore Technologies"
+    subject = f"⚠️ Fee Payment Reminder - {student.name} | Fast Learning"
     
     message = f"""
 Dear {student.name},
 
-We hope you are learning well at Learnmore Technologies.
+We hope you are learning well at Fast Learning.
 
 This is an automated reminder regarding your pending course fee.
 
@@ -38,7 +38,7 @@ Please clear your pending fee at the earliest to continue uninterrupted learning
 📞 For any queries, contact us at 90365 24555
 
 Thank you,
-Learnmore Technologies Team
+Fast Learning Team
     """.strip()
     
     try:
@@ -69,7 +69,7 @@ def _send_pending_fee_whatsapp(student):
     else:
         phone = phone_clean
     
-    message = f"""📢 *Fee Payment Reminder* - Learnmore Technologies
+    message = f"""📢 *Fee Payment Reminder* - Fast Learning
 
 Dear {student.name},
 
@@ -85,7 +85,7 @@ Please clear your dues at the earliest.
 For payment assistance, contact: 90365 24555
 
 Thank you,
-Learnmore Technologies Team"""
+Fast Learning Team"""
     
     url = "https://publicapi.myoperator.co/chat/messages"
     headers = {
@@ -110,7 +110,7 @@ def _send_installment_email(student, installment):
     if not student.email:
         return False
     
-    subject = f"📅 Installment Due Reminder - {student.name} | Learnmore Technologies"
+    subject = f"📅 Installment Due Reminder - {student.name} | Fast Learning"
     
     message = f"""
 Dear {student.name},
@@ -131,7 +131,7 @@ If you have already made the payment, please ignore this message.
 📞 For queries: 90365 24555
 
 Thank you,
-Learnmore Technologies Team
+Fast Learning Team
     """.strip()
     
     try:
@@ -162,7 +162,7 @@ def _send_installment_whatsapp(student, installment):
     else:
         phone = phone_clean
     
-    message = f"""📢 *Learnmore Technologies* - Fee Reminder
+    message = f"""📢 *Fast Learning* - Fee Reminder
 
 Dear {student.name},
 
@@ -177,7 +177,7 @@ Please make the payment at your earliest convenience.
 For any queries, contact us at 90365 24555
 
 Thank you,
-Learnmore Technologies Team"""
+Fast Learning Team"""
     
     url = "https://publicapi.myoperator.co/chat/messages"
     headers = {

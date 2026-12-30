@@ -17,7 +17,7 @@ headers = {
 
 data = {
     "to": "919771970095",
-    "message": "Test from Learnmore Technologies"
+    "message": "Test from Fast Learning"
 }
 
 print("Sending WhatsApp...")
